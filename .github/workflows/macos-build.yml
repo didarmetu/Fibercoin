@@ -589,6 +589,39 @@ jobs:
             Fibercoin.dmg.sha256
           if-no-files-found: error
 
+      - name: Package macOS daemon and CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SOURCE="Fibercoin-macOS-universal"
+          PACKAGE="Fibercoin-MultiMaster-macOS-universal"
+
+          mkdir -p "$PACKAGE/bin"
+          mkdir -p "$PACKAGE/lib"
+
+          cp "$SOURCE/bin/fibercoind" "$PACKAGE/bin/"
+          cp "$SOURCE/bin/fibercoin-cli" "$PACKAGE/bin/"
+
+          if [ -d "$SOURCE/lib" ]; then
+            cp -R "$SOURCE/lib/." "$PACKAGE/lib/"
+          fi
+
+          chmod +x "$PACKAGE/bin/fibercoind"
+          chmod +x "$PACKAGE/bin/fibercoin-cli"
+
+          tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
+          shasum -a 256 "$PACKAGE.tar.gz" > "$PACKAGE.tar.gz.sha256"
+
+      - name: Upload macOS daemon and CLI
+        uses: actions/upload-artifact@v6
+        with:
+          name: Fibercoin-MultiMaster-macOS-universal
+          path: |
+            Fibercoin-MultiMaster-macOS-universal.tar.gz
+            Fibercoin-MultiMaster-macOS-universal.tar.gz.sha256
+          if-no-files-found: error
+
       - name: Upload combined macOS diagnostics
         if: always()
         uses: actions/upload-artifact@v6
