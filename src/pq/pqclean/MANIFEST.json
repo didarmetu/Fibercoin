@@ -1,0 +1,121 @@
+{
+  "repository": "https://github.com/PQClean/PQClean",
+  "commit": "0586a824fc0d49df0b6b6e9179d8d15d06d0974f",
+  "files": [
+    {
+      "path": "common/compat.h",
+      "upstream_path": "common/compat.h",
+      "git_blob_sha1": "cef5e1469787f700a52027abab9526392fe3920f"
+    },
+    {
+      "path": "common/fips202.c",
+      "upstream_path": "common/fips202.c",
+      "git_blob_sha1": "a18d1db1f976a16894ac08bac8ccd8baac1dc3ea"
+    },
+    {
+      "path": "common/fips202.h",
+      "upstream_path": "common/fips202.h",
+      "git_blob_sha1": "0dd0ff2e030a5bbcf9a31e1acbc5d72132bd7862"
+    },
+    {
+      "path": "common/randombytes.h",
+      "upstream_path": "common/randombytes.h",
+      "git_blob_sha1": "b98761cfaecd6e4566d010301ff53960939ce1ce"
+    },
+    {
+      "path": "ml-dsa-44/LICENSE",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/LICENSE",
+      "git_blob_sha1": "08473af75edae6fe9a8d888af14dfc0e16e45891"
+    },
+    {
+      "path": "ml-dsa-44/api.h",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/api.h",
+      "git_blob_sha1": "898f88c2faf88e4db21b8d369cf2b7fa4f15a679"
+    },
+    {
+      "path": "ml-dsa-44/ntt.c",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/ntt.c",
+      "git_blob_sha1": "3894fff87ac720f34e6534d2d81c288975b7f971"
+    },
+    {
+      "path": "ml-dsa-44/ntt.h",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/ntt.h",
+      "git_blob_sha1": "563eca2c1bdfd0355eeda25fbe5410f8547b575f"
+    },
+    {
+      "path": "ml-dsa-44/packing.c",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/packing.c",
+      "git_blob_sha1": "06ea2b649dc5f39d0ab49bf818b3d1b47d43f857"
+    },
+    {
+      "path": "ml-dsa-44/packing.h",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/packing.h",
+      "git_blob_sha1": "19260caa46986ae3f0dc4c48564948b1f5634306"
+    },
+    {
+      "path": "ml-dsa-44/params.h",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/params.h",
+      "git_blob_sha1": "6a9d020880390cca21de269e4315bdc57471518b"
+    },
+    {
+      "path": "ml-dsa-44/poly.c",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/poly.c",
+      "git_blob_sha1": "caeb6342259762f3f1490d4fafad499603f62293"
+    },
+    {
+      "path": "ml-dsa-44/poly.h",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/poly.h",
+      "git_blob_sha1": "8258272d2c1369f195b132427026a89bc42de864"
+    },
+    {
+      "path": "ml-dsa-44/polyvec.c",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/polyvec.c",
+      "git_blob_sha1": "70377a9329f8b6f99a15921ea41043749d0fe523"
+    },
+    {
+      "path": "ml-dsa-44/polyvec.h",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/polyvec.h",
+      "git_blob_sha1": "d445c43490352e062c2578992ad1783a2edf421c"
+    },
+    {
+      "path": "ml-dsa-44/reduce.c",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/reduce.c",
+      "git_blob_sha1": "e86cc6d64fd171e96e4a754947c1b516dc849ee0"
+    },
+    {
+      "path": "ml-dsa-44/reduce.h",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/reduce.h",
+      "git_blob_sha1": "12a3cf0dc44844c65dc145190a7d271b0482b5a9"
+    },
+    {
+      "path": "ml-dsa-44/rounding.c",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/rounding.c",
+      "git_blob_sha1": "165bec5795ad9ef3d373ba833d74ce9c3db2ade6"
+    },
+    {
+      "path": "ml-dsa-44/rounding.h",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/rounding.h",
+      "git_blob_sha1": "e342318eeec791254645397c9d034b695add5309"
+    },
+    {
+      "path": "ml-dsa-44/sign.c",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/sign.c",
+      "git_blob_sha1": "b8e4e22e1d5dcd5373bdbd53ea6d7f18f2b8819f"
+    },
+    {
+      "path": "ml-dsa-44/sign.h",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/sign.h",
+      "git_blob_sha1": "583e4f743e7b7882b35042055ed2da3a50ea47cc"
+    },
+    {
+      "path": "ml-dsa-44/symmetric-shake.c",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/symmetric-shake.c",
+      "git_blob_sha1": "ce30c27d057787040acb48fd7e2dee12741aba4c"
+    },
+    {
+      "path": "ml-dsa-44/symmetric.h",
+      "upstream_path": "crypto_sign/ml-dsa-44/clean/symmetric.h",
+      "git_blob_sha1": "f7299b9b2630359ce6703578e5e37b164acedaf2"
+    }
+  ]
+}

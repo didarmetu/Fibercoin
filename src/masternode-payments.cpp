@@ -5,6 +5,7 @@
 
 #include "activemasternode.h"
 #include "masternode-payments.h"
+#include "pq/masternode_auth.h"
 #include "addrman.h"
 #include "masternode-budget.h"
 #include "masternode-sync.h"
@@ -293,7 +294,7 @@ void CMasternodePayments::FillBlockPayee(CMutableTransaction& txNew, int64_t nFe
         //no masternode detected
         CMasternode* winningNode = mnodeman.GetCurrentMasterNode(1);
         if (winningNode) {
-            payee = GetScriptForDestination(winningNode->pubKeyCollateralAddress.GetID());
+            payee = PQMN::Payee(*winningNode);
         } else {
             LogPrint("masternode","CreateNewBlock: Failed to detect masternode to pay\n");
             hasPayment = false;
@@ -342,6 +343,7 @@ int CMasternodePayments::GetMinMasternodePaymentsProto()
 
 void CMasternodePayments::ProcessMessageMasternodePayments(CNode* pfrom, std::string& strCommand, CDataStream& vRecv)
 {
+    PQMN::ChainGuard chainGuard; if (!chainGuard) return;
     if (!masternodeSync.IsBlockchainSynced()) return;
 
     if (fLiteMode) return; //disable all Masternode related functionality
@@ -396,6 +398,9 @@ void CMasternodePayments::ProcessMessageMasternodePayments(CNode* pfrom, std::st
             return;
         }
 
+        CMasternode* pqVoter = mnodeman.Find(winner.vinMasternode);
+        if (pqVoter && PQMN::Applies(*pqVoter) &&
+            (!winner.SignatureValid() || PQMN::PaymentAlreadyVoted(winner.vinMasternode, winner.nBlockHeight))) return;
         if (!masternodePayments.CanVote(winner.vinMasternode.prevout, winner.nBlockHeight)) {
             //  LogPrint("masternode","mnw - masternode already voted - %s\n", winner.vinMasternode.prevout.ToStringShort());
             return;
@@ -467,7 +472,7 @@ bool CMasternodePayments::IsScheduled(CMasternode& mn, int nNotBlockHeight)
     }
 
     CScript mnpayee;
-    mnpayee = GetScriptForDestination(mn.pubKeyCollateralAddress.GetID());
+    mnpayee = PQMN::Payee(mn);
 
     CScript payee;
     for (int64_t h = nHeight; h <= nHeight + 8; h++) {
@@ -714,7 +719,7 @@ bool CMasternodePayments::ProcessBlock(int nBlockHeight)
 
             newWinner.nBlockHeight = nBlockHeight;
 
-            CScript payee = GetScriptForDestination(pmn->pubKeyCollateralAddress.GetID());
+            CScript payee = PQMN::Payee(*pmn);
             newWinner.AddPayee(payee);
 
             CTxDestination address1;
@@ -761,6 +766,8 @@ bool CMasternodePaymentWinner::SignatureValid()
     CMasternode* pmn = mnodeman.Find(vinMasternode);
 
     if (pmn != NULL) {
+        if (PQMN::Applies(*pmn))
+            return PQMN::VerifyOperator(*pmn, vchSig, PQMN::Digest(*this, *pmn), FBC_PQ_DOMAIN_MN_PAYMENT);
         std::string strMessage = vinMasternode.prevout.ToStringShort() +
                                  boost::lexical_cast<std::string>(nBlockHeight) +
                                  payee.ToString();

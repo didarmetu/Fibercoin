@@ -18,6 +18,10 @@
 
 unsigned int GetNextWorkRequired(const CBlockIndex* pindexLast, const CBlockHeader* pblock)
 {
+    // Deterministic private-chain difficulty; real PoW and stake-kernel target
+    // checks still run. Never apply this test-chain rule on a public network.
+    if (Params().NetworkID() == CBaseChainParams::REGTEST)
+        return Params().ProofOfWorkLimit().GetCompact();
     /* current difficulty formula, FBC - DarkGravity v3, written by Evan Duffield - evan@dashpay.io */
     const CBlockIndex* BlockLastSolved = pindexLast;
     const CBlockIndex* BlockReading = pindexLast;

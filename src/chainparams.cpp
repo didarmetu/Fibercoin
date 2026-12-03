@@ -291,9 +291,10 @@ public:
         bnProofOfWorkLimit = ~uint256(0) >> 1;
         genesis.nTime = 1516926684;
         genesis.nBits = 0x207fffff;
-        genesis.nNonce = 20542300;
+        genesis.nNonce = 20542305;
 
         hashGenesisBlock = genesis.GetHash();
+        assert(hashGenesisBlock == uint256("0x26543b82300d0c3e04fdf4b6fa4038dba5e18c89f3703770713d09c81d44344c"));
         nDefaultPort = 26942;
        // assert(hashGenesisBlock == uint256("0x229874aa8a92df3347600978e226ba57bc994b9fa291ea50519afafca2d50ed3"));
 

@@ -9,6 +9,7 @@
 #include "activemasternode.h"
 #include "addrman.h"
 #include "masternode-budget.h"
+#include "pq/masternode_auth.h"
 #include "masternode-sync.h"
 #include "masternode-helpers.h"
 #include "masternodeconfig.h"
@@ -433,6 +434,7 @@ bool CBudgetManager::AddProposal(CBudgetProposal& budgetProposal)
 
 void CBudgetManager::CheckAndRemove()
 {
+    PQMN::ChainGuard chainGuard; if (!chainGuard) return;
     LogPrint("mnbudget", "CBudgetManager::CheckAndRemove\n");
 
     // map<uint256, CFinalizedBudget> tmpMapFinalizedBudgets;
@@ -981,6 +983,7 @@ void CBudgetManager::NewBlock()
 
 void CBudgetManager::ProcessMessage(CNode* pfrom, std::string& strCommand, CDataStream& vRecv)
 {
+    PQMN::ChainGuard chainGuard; if (!chainGuard) return;
     // lite mode is not supported
     if (fLiteMode) return;
     if (!masternodeSync.IsBlockchainSynced()) return;
@@ -1060,6 +1063,8 @@ void CBudgetManager::ProcessMessage(CNode* pfrom, std::string& strCommand, CData
         }
 
 
+        // Invalid protected signatures must not poison the native seen cache.
+        if (PQMN::Applies(*pmn) && !vote.SignatureValid(true)) return;
         mapSeenMasternodeBudgetVotes.insert(make_pair(vote.GetHash(), vote));
         if (!vote.SignatureValid(true)) {
             LogPrint("masternode","mvote - signature invalid\n");
@@ -1132,6 +1137,8 @@ void CBudgetManager::ProcessMessage(CNode* pfrom, std::string& strCommand, CData
             return;
         }
 
+        // Invalid protected signatures must not poison the native seen cache.
+        if (PQMN::Applies(*pmn) && !vote.SignatureValid(true)) return;
         mapSeenFinalizedBudgetVotes.insert(make_pair(vote.GetHash(), vote));
         if (!vote.SignatureValid(true)) {
             LogPrint("masternode","fbvote - signature invalid\n");
@@ -1704,6 +1711,10 @@ bool CBudgetVote::SignatureValid(bool fSignatureCheck)
         return false;
     }
 
+    if (PQMN::Applies(*pmn)) {
+        if (nVote < VOTE_ABSTAIN || nVote > VOTE_NO || nTime < pmn->sigTime || nTime > GetAdjustedTime() + 3600) return false;
+        return PQMN::VerifyOperator(*pmn, vchSig, PQMN::Digest(*this, *pmn), FBC_PQ_DOMAIN_MN_BUDGET);
+    }
     if (!fSignatureCheck) return true;
 
     if (!masternodeSigner.VerifyMessage(pmn->pubKeyMasternode, vchSig, strMessage, errorMessage)) {
@@ -2147,6 +2158,10 @@ bool CFinalizedBudgetVote::SignatureValid(bool fSignatureCheck)
         return false;
     }
 
+    if (PQMN::Applies(*pmn)) {
+        if (nTime < pmn->sigTime || nTime > GetAdjustedTime() + 3600) return false;
+        return PQMN::VerifyOperator(*pmn, vchSig, PQMN::Digest(*this, *pmn), FBC_PQ_DOMAIN_MN_FINAL);
+    }
     if (!fSignatureCheck) return true;
 
     if (!masternodeSigner.VerifyMessage(pmn->pubKeyMasternode, vchSig, strMessage, errorMessage)) {

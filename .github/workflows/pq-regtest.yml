@@ -1,0 +1,75 @@
+name: Experimental PQ regtest
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/pq-*']
+  pull_request:
+    paths:
+      - 'src/pq/**'
+      - 'src/script/interpreter.*'
+      - 'src/main.cpp'
+      - 'src/kernel.cpp'
+      - 'src/pow.cpp'
+      - 'src/primitives/block.cpp'
+      - 'src/rpcpq.cpp'
+      - 'src/rpcpqmn.cpp'
+      - 'src/masternode*.cpp'
+      - 'src/swifttx.cpp'
+      - 'src/test/pq_masternode_tests.cpp'
+      - 'src/rpcserver.cpp'
+      - 'src/test/pq_tests.cpp'
+      - 'src/Makefile*'
+      - 'contrib/pq-regtest/**'
+      - '.github/workflows/pq-regtest.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  primitives:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y build-essential libssl-dev
+      - run: python -m pip install 'cryptography>=46,<49'
+      - run: make -C contrib/pq-regtest check-interop
+
+  daemon:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libtool autotools-dev automake autoconf pkg-config \
+            libssl-dev libevent-dev libboost-system-dev libboost-filesystem-dev \
+            libboost-program-options-dev libboost-thread-dev libboost-chrono-dev \
+            libboost-test-dev libdb++-dev bsdextrautils
+      - name: Build disposable regtest binaries and tests
+        run: |
+          ./autogen.sh
+          ./configure --without-gui --without-miniupnpc --disable-zmq --enable-tests --with-incompatible-bdb
+          make -j2
+      - name: Test native script verification
+        run: src/test/test_fibercoin --run_test=pq_tests,pq_masternode_tests --log_level=test_suite
+      - name: Test funding, rejection, confirmation, and wallet recovery
+        run: |
+          make -C contrib/pq-regtest check
+          python3 contrib/pq-regtest/test_node.py --daemon src/fibercoind --cli src/fibercoin-cli --staking
+      - name: Test native masternode authentication on two nodes
+        run: python3 contrib/pq-regtest/test_masternode.py --daemon src/fibercoind --cli src/fibercoin-cli
+      - name: Test P2P relay, restart persistence and tip disconnections
+        run: python3 contrib/pq-regtest/test_p2p_masternode.py --daemon src/fibercoind --cli src/fibercoin-cli
+      - name: Upload configure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pq-regtest-configure-diagnostics
+          path: config.log
+          if-no-files-found: ignore

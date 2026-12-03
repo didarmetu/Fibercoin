@@ -265,6 +265,10 @@ UniValue stop(const UniValue& params, bool fHelp)
 /**
  * Call Table
  */
+extern UniValue getpqstakeblock(const UniValue& params, bool fHelp);
+extern UniValue getpqblockdigest(const UniValue& params, bool fHelp);
+extern UniValue pqmnauth(const UniValue& params, bool fHelp);
+
 static const CRPCCommand vRPCCommands[] =
     {
         //  category              name                      actor (function)         okSafeMode threadSafe reqWallet
@@ -311,6 +315,9 @@ static const CRPCCommand vRPCCommands[] =
         {"mining", "getnetworkhashps", &getnetworkhashps, true, false, false},
         {"mining", "prioritisetransaction", &prioritisetransaction, true, false, false},
         {"mining", "submitblock", &submitblock, true, true, false},
+        {"hidden", "getpqstakeblock", &getpqstakeblock, true, true, false},
+        {"hidden", "getpqblockdigest", &getpqblockdigest, true, true, false},
+        {"hidden", "pqmnauth", &pqmnauth, true, true, false},
         {"mining", "reservebalance", &reservebalance, true, true, false},
 
 #ifdef ENABLE_WALLET

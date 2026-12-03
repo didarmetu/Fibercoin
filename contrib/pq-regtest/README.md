@@ -1,0 +1,189 @@
+# Fibercoin private regtest PQ prototype
+
+Experimental, valueless test coins only. This branch does not make mainnet
+quantum-resistant. See [the protocol notes](../../src/pq/README.md) for scope,
+wire format, source provenance, and remaining work.
+
+## Run standalone tests
+
+From the repository root on Linux, with a C/C++ compiler, make, Python 3.9+,
+and OpenSSL development headers/libraries installed:
+
+```sh
+make -C contrib/pq-regtest check
+```
+
+For independent interoperability checks, install Python `cryptography>=46`
+in a virtual environment, then run:
+
+```sh
+make -C contrib/pq-regtest check-interop
+```
+
+The helper builds `contrib/pq-regtest/build/libfbc_pq.so`. It uses the same
+PQ sources as the daemon. The Python script supports `--library` or the
+`FBC_PQ_LIBRARY` environment variable to select another build.
+
+## Run the actual node test
+
+Build this branch's daemon, CLI and C++ tests using Fibercoin's normal build
+dependencies. For a disposable CI/test wallet, Berkeley DB 5.x is allowed:
+
+```sh
+./autogen.sh
+./configure --without-gui --without-miniupnpc --disable-zmq --enable-tests --with-incompatible-bdb
+make -j2
+src/test/test_fibercoin --run_test=pq_tests --log_level=test_suite
+make -C contrib/pq-regtest check
+python3 contrib/pq-regtest/test_node.py --daemon src/fibercoind --cli src/fibercoin-cli
+```
+
+Stage two adds protected staking. It uses fixed regtest difficulty while
+preserving proof and stake-kernel checks, and mock time to age the real stake
+modifier through the PoW phase:
+
+```sh
+python3 contrib/pq-regtest/test_node.py --daemon src/fibercoind --cli src/fibercoin-cli --staking
+```
+
+It checks forged block signatures, coinstake authorization, a valid block at
+height 201, immature-output rejection and a tip invalidation/reconsideration.
+Seven native cases are selected by `--run_test=pq_tests` in the stage-two build.
+The stage-two daemon build and integration test must pass on a machine with
+the full dependencies; portable crypto tests alone are insufficient.
+
+The incompatible-BDB option is only for disposable test wallets. It does not
+preserve wallet portability to Berkeley DB 4.8 releases. The node test creates
+and removes its own fresh temporary datadir, disables P2P networking and
+staking, and never attaches to an existing wallet or chain.
+
+## Interactive experiment
+
+Use a fresh dedicated datadir; do not reuse a production or old regtest wallet.
+In the commands below replace `/absolute/path/to/fbc-pq-data` with that datadir,
+start only the prototype daemon with `-regtest -listen=0 -dnsseed=0 -discover=0
+-connect=0 -upnp=0 -staking=0`, and configure localhost RPC authentication as
+usual. Mine 40 blocks with `fibercoin-cli -regtest -datadir=... setgenerate true 40`.
+
+From `contrib/pq-regtest`:
+
+```sh
+python3 pqwallet.py new --wallet alice.wallet.json
+python3 pqwallet.py new --wallet bob.wallet.json
+```
+
+Each command prints an experimental `fbc-pq-regtest-v1:...` address. Copy Alice's
+printed address into the funding command:
+
+```sh
+python3 pqwallet.py --datadir /absolute/path/to/fbc-pq-data fund --to ALICE_PQ_ADDRESS --amount 1 --broadcast
+```
+
+The funding output is index `0`. Mine one block, then copy the funding `txid`
+and Bob's address into:
+
+```sh
+python3 pqwallet.py --datadir /absolute/path/to/fbc-pq-data spend --wallet alice.wallet.json --txid FUNDING_TXID --vout 0 --to BOB_PQ_ADDRESS --broadcast
+```
+
+Mine another block to confirm. Both commands default to a fee of 0.01 test FBC.
+Omit `--broadcast` to print the signed raw transaction without submitting it.
+The helper refuses nodes whose `getblockchaininfo` response does not say regtest.
+Legacy node RPCs and the GUI do not understand the new address string; use this
+helper. It tracks no balance history: spending selects an explicit txid/vout.
+
+The separate wallet files contain **unencrypted private keys**. They are created
+exclusively with mode 0600, and the helper refuses broad permissions, symlinks,
+or mismatched public/secret keys. Back up these files to recover PQ outputs;
+`wallet.dat` does not contain them. Python cannot reliably erase every secret
+copy from memory. Do not use this tool to hold assets with real value.
+
+
+## Stage three: protected masternode messages
+
+This extends the validated stage-two private regtest checkout. Keep production
+wallets and chains separate. Run the native suites and both disposable tests:
+
+```sh
+make -C contrib/pq-regtest check-interop
+src/test/test_fibercoin --run_test=pq_tests,pq_masternode_tests --log_level=test_suite
+python3 contrib/pq-regtest/test_node.py --daemon src/fibercoind --cli src/fibercoin-cli --staking
+python3 contrib/pq-regtest/test_masternode.py --daemon src/fibercoind --cli src/fibercoin-cli
+```
+
+Expect 22 standalone cases and 10 native cases. The masternode test starts two
+isolated nodes with distinct authenticated localhost RPC ports and disables
+P2P networking. It creates separate owner/operator wallet files, funds a mature
+10,000-test-FBC PQ collateral output, forwards complete native serialized
+registrations/pings/payment votes to a second node, tests forged messages and
+interleaved payment replays, rotates A-to-B-to-A operator keys, and spends the
+collateral to test revocation on both nodes. It reports `result: PASS` only if
+all assertions complete. New native and daemon results are pending until run
+on a full build.
+
+The `pqmnauth` RPC accepts a JSON **string** with `action` (`prepare`, `verify`,
+`submit`, `status`), `kind` (`registration`, `ping`, `payment`, `budget`, `final`,
+`swift`) and the required native fields. `prepare` returns serialized `hex`,
+32 raw `digest` bytes and a numeric domain; registrations also return a
+`ping_digest`. Complete signed wire messages can be forwarded unchanged.
+Neither RPC nor configuration receives PQ private keys.
+
+For manual use in an isolated regtest datadir, create two wallets with
+`pqwallet.py new`, fund the owner with exactly 10,000 test FBC, then mine at
+least seven confirmations. From the repository root:
+
+```sh
+python3 contrib/pq-regtest/pqmasternode.py \
+  --cli src/fibercoin-cli --datadir /absolute/path/to/fresh-pq-regtest \
+  --kind registration --owner-wallet owner.wallet.json \
+  --operator-wallet operator.wallet.json --txid COLLATERAL_TXID --vout 0 \
+  --address 127.0.0.1:26942 --submit
+```
+
+The signer defaults to verification only; `--submit` applies a native message.
+Use `--kind ping` after the native interval. Payment votes need `--height` and
+native rank/height eligibility. Budget/final votes need `--target`; proposals
+must already exist for submission. `--kind swift` also needs `--height` and is
+verification-only. Signer keys remain unencrypted separate files; back them up
+individually. The signer trusts the local node's prepared digest.
+
+A passing authentication test does not establish P2P relay, governance vote
+counting, quorum formation, automatic masternode operation, block reward
+receipt or production quantum resistance. Sporks and legacy output types
+still use legacy authentication. See `src/pq/README.md` for encodings and scope.
+
+
+## Stage four: actual localhost P2P and lifecycle tests
+
+After rebuilding the stage-four source, run all earlier checks and then:
+
+```sh
+python3 contrib/pq-regtest/test_p2p_masternode.py --daemon src/fibercoind --cli src/fibercoin-cli
+```
+
+The new test uses two fresh, disposable regtest data directories. Each node
+binds P2P to `127.0.0.1` on a random port, disables DNS seeds, discovery, Tor,
+UPnP, automatic outgoing connections and staking, and uses a separate
+authenticated localhost RPC port. It connects only the two daemons and a
+loopback test peer. Existing production processes/data directories are not
+used. Startup allows up to 180 seconds; message/state waits are bounded.
+
+Expected final JSON includes `result: PASS`, `p2p_relay_tested: true`,
+`native_message_rpc_submissions: 0`, restart and tip-disconnection results.
+Registrations, pings, payment votes and operator rotations must reach node B
+over native P2P. Bootstrap blocks use RPC before the connection; the later
+collateral spend block must arrive over P2P. Restart persistence is inspected
+before reconnecting node B, so a peer cannot repopulate the cache first.
+
+Protected spent proofs remain cached until normal ping expiry so a restored
+confirmed UTXO can reactivate the registration. A disconnected spend can be
+in the mempool: eligibility deliberately follows confirmed chain state.
+Retained expired/removed proofs and deeper competing-chain behavior are not
+covered. Governance vote counting, SwiftTX quorums and actual reward receipt
+remain outside this test. The optional `height` in `pqmnauth status` returns
+`cached_payment_votes_at_height`, a raw cache count rather than an effective
+quorum count. `status` refreshes protected masternode eligibility.
+
+There are now 27 standalone cases (including five bounded P2P framing tests)
+and the same ten native cases. New daemon/P2P results require running on your
+full build. Use `src/pq/README.md` for behavior and limits.

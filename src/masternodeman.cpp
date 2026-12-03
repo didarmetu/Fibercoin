@@ -4,6 +4,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include "masternodeman.h"
+#include "pq/masternode_auth.h"
 #include "activemasternode.h"
 #include "masternode-payments.h"
 #include "masternode-helpers.h"
@@ -240,6 +241,7 @@ void CMasternodeMan::Check()
 
 void CMasternodeMan::CheckAndRemove(bool forceExpiredRemoval)
 {
+    PQMN::ChainGuard chainGuard; if (!chainGuard) return;
     Check();
 
     LOCK(cs);
@@ -248,7 +250,8 @@ void CMasternodeMan::CheckAndRemove(bool forceExpiredRemoval)
     vector<CMasternode>::iterator it = vMasternodes.begin();
     while (it != vMasternodes.end()) {
         if ((*it).activeState == CMasternode::MASTERNODE_REMOVE ||
-            (*it).activeState == CMasternode::MASTERNODE_VIN_SPENT ||
+            ((*it).activeState == CMasternode::MASTERNODE_VIN_SPENT &&
+             !(Params().NetworkID() == CBaseChainParams::REGTEST && PQMN::HasRegistrationPrefix((*it).sig))) ||
             (forceExpiredRemoval && (*it).activeState == CMasternode::MASTERNODE_EXPIRED) ||
             (*it).protocolVersion < masternodePayments.GetMinMasternodePaymentsProto()) {
             LogPrint("masternode", "CMasternodeMan: Removing inactive Masternode %s - %i now\n", (*it).vin.prevout.hash.ToString(), size() - 1);
@@ -720,6 +723,7 @@ void CMasternodeMan::ProcessMasternodeConnections()
 
 void CMasternodeMan::ProcessMessage(CNode* pfrom, std::string& strCommand, CDataStream& vRecv)
 {
+    PQMN::ChainGuard chainGuard; if (!chainGuard) return;
     if (fLiteMode) return; //disable all Masternode related functionality
     if (!masternodeSync.IsBlockchainSynced()) return;
 
@@ -728,6 +732,9 @@ void CMasternodeMan::ProcessMessage(CNode* pfrom, std::string& strCommand, CData
     if (strCommand == "mnb") { //Masternode Broadcast
         CMasternodeBroadcast mnb;
         vRecv >> mnb;
+
+        // Verify protected broadcasts before they can poison the seen cache.
+        if (PQMN::Applies(mnb) && !PQMN::VerifyBroadcast(mnb)) return;
 
         if (mapSeenMasternodeBroadcast.count(mnb.GetHash())) { //seen
             masternodeSync.AddedMasternodeList(mnb.GetHash());
@@ -746,7 +753,7 @@ void CMasternodeMan::ProcessMessage(CNode* pfrom, std::string& strCommand, CData
 
         // make sure the vout that was signed is related to the transaction that spawned the Masternode
         //  - this is expensive, so it's only done once per Masternode
-        if (!masternodeSigner.IsVinAssociatedWithPubkey(mnb.vin, mnb.pubKeyCollateralAddress)) {
+        if (!PQMN::Applies(mnb) && !masternodeSigner.IsVinAssociatedWithPubkey(mnb.vin, mnb.pubKeyCollateralAddress)) {
             LogPrint("masternode","mnb - Got mismatched pubkey and vin\n");
             Misbehaving(pfrom->GetId(), 33);
             return;
@@ -768,6 +775,11 @@ void CMasternodeMan::ProcessMessage(CNode* pfrom, std::string& strCommand, CData
     else if (strCommand == "mnp") { //Masternode Ping
         CMasternodePing mnp;
         vRecv >> mnp;
+
+        CMasternode* pqNode = Find(mnp.vin);
+        if ((pqNode && PQMN::Applies(*pqNode)) || PQMN::ProtectedCollateral(mnp.vin) || mnp.vchSig.size() == FBC_PQ_AUTH_SIZE) {
+            if (!pqNode || !PQMN::VerifyPing(mnp, *pqNode)) return;
+        }
 
         LogPrint("masternode", "mnp - Masternode ping, vin: %s\n", mnp.vin.prevout.hash.ToString());
 
@@ -848,6 +860,7 @@ void CMasternodeMan::ProcessMessage(CNode* pfrom, std::string& strCommand, CData
 
 void CMasternodeMan::Remove(CTxIn vin)
 {
+    PQMN::ChainGuard chainGuard; if (!chainGuard) return;
     LOCK(cs);
 
     vector<CMasternode>::iterator it = vMasternodes.begin();

@@ -9,6 +9,7 @@
 
 #include "db.h"
 #include "kernel.h"
+#include "pq/pq.h"
 #include "script/interpreter.h"
 #include "timedata.h"
 #include "util.h"
@@ -386,8 +387,19 @@ bool CheckProofOfStake(const CBlock block, uint256& hashProofOfStake)
     if (!GetTransaction(txin.prevout.hash, txPrev, hashBlock, true))
         return error("CheckProofOfStake() : INFO: read txPrev failed");
 
+    if (txin.prevout.n >= txPrev.vout.size())
+        return error("CheckProofOfStake(): stake output index out of bounds");
+    unsigned int scriptFlags = STANDARD_SCRIPT_VERIFY_FLAGS;
+    const CScript& owner = txPrev.vout[txin.prevout.n].scriptPubKey;
+    if (fbc_pq_is_script(owner.data(), owner.size())) {
+        if (Params().NetworkID() != CBaseChainParams::REGTEST || tx.vin.size() != 1 ||
+            tx.vout.size() < 2 || tx.vout[1].scriptPubKey != owner)
+            return error("CheckProofOfStake(): protected stake owner mismatch");
+        scriptFlags |= SCRIPT_VERIFY_EXPERIMENTAL_PQ;
+    }
+
     //verify signature and script
-    if (!VerifyScript(txin.scriptSig, txPrev.vout[txin.prevout.n].scriptPubKey, STANDARD_SCRIPT_VERIFY_FLAGS, TransactionSignatureChecker(&tx, 0)))
+    if (!VerifyScript(txin.scriptSig, owner, scriptFlags, TransactionSignatureChecker(&tx, 0)))
         return error("CheckProofOfStake() : VerifySignature failed on coinstake %s", tx.GetHash().ToString().c_str());
 
     CBlockIndex* pindex = NULL;

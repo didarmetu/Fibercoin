@@ -204,6 +204,8 @@ libbitcoin_server_a_SOURCES = \
   rpcmasternode.cpp \
   rpcmasternode-budget.cpp \
   rpcmining.cpp \
+  rpcpq.cpp \
+  rpcpqmn.cpp \
   rpcmisc.cpp \
   rpcnet.cpp \
   rpcrawtransaction.cpp \
@@ -246,6 +248,8 @@ libbitcoin_wallet_a_SOURCES = \
   masternodeconfig.cpp \
   masternodeman.cpp \
   masternode-helpers.cpp \
+  pq/masternode_auth.cpp \
+  pq/masternode_auth.h \
   rpcdump.cpp \
   rpcwallet.cpp \
   kernel.cpp \
@@ -290,8 +294,37 @@ crypto_libbitcoin_crypto_a_SOURCES = \
   crypto/sph_skein.h \
   crypto/sph_types.h
 
+# Experimental regtest ML-DSA support. Vendored sources are pinned in pq/README.md.
+PQ_CPPFLAGS = -I$(srcdir)/pq/pqclean/common
+PQ_SOURCES = \
+  pq/pq.h \
+  pq/pq.cpp \
+  pq/randombytes.c \
+  pq/pqclean/common/compat.h \
+  pq/pqclean/common/fips202.h \
+  pq/pqclean/common/fips202.c \
+  pq/pqclean/common/randombytes.h \
+  pq/pqclean/ml-dsa-44/api.h \
+  pq/pqclean/ml-dsa-44/ntt.h \
+  pq/pqclean/ml-dsa-44/ntt.c \
+  pq/pqclean/ml-dsa-44/packing.h \
+  pq/pqclean/ml-dsa-44/packing.c \
+  pq/pqclean/ml-dsa-44/params.h \
+  pq/pqclean/ml-dsa-44/poly.h \
+  pq/pqclean/ml-dsa-44/poly.c \
+  pq/pqclean/ml-dsa-44/polyvec.h \
+  pq/pqclean/ml-dsa-44/polyvec.c \
+  pq/pqclean/ml-dsa-44/reduce.h \
+  pq/pqclean/ml-dsa-44/reduce.c \
+  pq/pqclean/ml-dsa-44/rounding.h \
+  pq/pqclean/ml-dsa-44/rounding.c \
+  pq/pqclean/ml-dsa-44/sign.h \
+  pq/pqclean/ml-dsa-44/sign.c \
+  pq/pqclean/ml-dsa-44/symmetric.h \
+  pq/pqclean/ml-dsa-44/symmetric-shake.c
+
 # common: shared between fibercoind, and fibercoin-qt and non-server tools
-libbitcoin_common_a_CPPFLAGS = $(BITCOIN_INCLUDES)
+libbitcoin_common_a_CPPFLAGS = $(BITCOIN_INCLUDES) $(PQ_CPPFLAGS)
 libbitcoin_common_a_SOURCES = \
   allocators.cpp \
   amount.cpp \
@@ -321,6 +354,8 @@ libbitcoin_common_a_SOURCES = \
   spork.cpp \
   sporkdb.cpp \
   $(BITCOIN_CORE_H)
+
+libbitcoin_common_a_SOURCES += $(PQ_SOURCES)
 
 # util: shared between all executables.
 # This library *must* be included to make sure that the glibc
@@ -454,7 +489,8 @@ endif
 
 libbitcoinconsensus_la_LDFLAGS = -no-undefined $(RELDFLAGS)
 libbitcoinconsensus_la_LIBADD = $(CRYPTO_LIBS) $(BOOST_LIBS)
-libbitcoinconsensus_la_CPPFLAGS = $(CRYPTO_CFLAGS) -I$(builddir)/obj -DBUILD_BITCOIN_INTERNAL
+libbitcoinconsensus_la_CPPFLAGS = $(CRYPTO_CFLAGS) -I$(builddir)/obj -DBUILD_BITCOIN_INTERNAL $(PQ_CPPFLAGS)
+libbitcoinconsensus_la_SOURCES += $(PQ_SOURCES)
 if USE_LIBSECP256K1
 libbitcoinconsensus_la_LIBADD += secp256k1/libsecp256k1.la
 endif

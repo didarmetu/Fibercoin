@@ -11,6 +11,7 @@
 #include "crypto/sha256.h"
 #include "eccryptoverify.h"
 #include "pubkey.h"
+#include "pq/pq.h"
 #include "script/script.h"
 #include "uint256.h"
 
@@ -1083,9 +1084,32 @@ bool TransactionSignatureChecker::CheckSig(const vector<unsigned char>& vchSigIn
     return true;
 }
 
+bool TransactionSignatureChecker::CheckPQ(const CScript& authorization, const CScript& scriptCode) const
+{
+    if (!txTo || nIn >= txTo->vin.size() || txTo->IsCoinBase())
+        return false;
+    const bool stake = txTo->IsCoinStake();
+    if (stake && (txTo->vin.size() != 1 || txTo->vout.size() < 2 || txTo->vout[1].scriptPubKey != scriptCode))
+        return false;
+    // Only SIGHASH_ALL is supported; there is no caller-selected hash mode.
+    const uint256 digest = SignatureHash(scriptCode, *txTo, nIn, SIGHASH_ALL);
+    return fbc_pq_check_domain(scriptCode.data(), scriptCode.size(),
+        authorization.data(), authorization.size(),
+        reinterpret_cast<const unsigned char*>(&digest), sizeof(digest),
+        stake ? FBC_PQ_DOMAIN_STAKE : FBC_PQ_DOMAIN_SPEND) == 1;
+}
+
 bool VerifyScript(const CScript& scriptSig, const CScript& scriptPubKey, unsigned int flags, const BaseSignatureChecker& checker, ScriptError* serror)
 {
     set_error(serror, SCRIPT_ERR_UNKNOWN_ERROR);
+
+    if (fbc_pq_is_script(scriptPubKey.data(), scriptPubKey.size())) {
+        // A fixed-size native envelope, not a Script stack program. Handle it
+        // before legacy evaluation; keep all legacy Script limits unchanged.
+        if (!(flags & SCRIPT_VERIFY_EXPERIMENTAL_PQ) || !checker.CheckPQ(scriptSig, scriptPubKey))
+            return set_error(serror, SCRIPT_ERR_EVAL_FALSE);
+        return set_success(serror);
+    }
 
     if ((flags & SCRIPT_VERIFY_SIGPUSHONLY) != 0 && !scriptSig.IsPushOnly()) {
         return set_error(serror, SCRIPT_ERR_SIG_PUSHONLY);

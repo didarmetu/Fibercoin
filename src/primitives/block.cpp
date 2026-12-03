@@ -7,6 +7,8 @@
 #include "primitives/block.h"
 
 #include "hash.h"
+#include "chainparams.h"
+#include "pq/pq.h"
 #include "script/standard.h"
 #include "script/sign.h"
 #include "tinyformat.h"
@@ -224,6 +226,15 @@ bool CBlock::CheckBlockSignature() const
     txnouttype whichType;
 
     const CTxOut& txout = vtx[1].vout[1];
+
+    if (fbc_pq_is_script(txout.scriptPubKey.data(), txout.scriptPubKey.size())) {
+        if (Params().NetworkID() != CBaseChainParams::REGTEST || vtx[1].vin.size() != 1)
+            return false;
+        const uint256 digest = GetHash();
+        return fbc_pq_check_domain(txout.scriptPubKey.data(), txout.scriptPubKey.size(),
+            vchBlockSig.data(), vchBlockSig.size(),
+            reinterpret_cast<const unsigned char*>(&digest), sizeof(digest), FBC_PQ_DOMAIN_BLOCK) == 1;
+    }
 
     if (!Solver(txout.scriptPubKey, whichType, vSolutions))
         return false;

@@ -4,6 +4,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include "masternode.h"
+#include "pq/masternode_auth.h"
 #include "addrman.h"
 #include "masternodeman.h"
 #include "masternode-payments.h"
@@ -199,8 +200,10 @@ void CMasternode::Check(bool forceCheck)
     lastTimeChecked = GetTime();
 
 
-    //once spent, stop doing the checks
-    if (activeState == MASTERNODE_VIN_SPENT) return;
+    // Protected collateral can return after a block disconnection.
+    // Retain legacy terminal-spent behavior on other networks and outputs.
+    if (activeState == MASTERNODE_VIN_SPENT &&
+        !(Params().NetworkID() == CBaseChainParams::REGTEST && PQMN::HasRegistrationPrefix(sig))) return;
 
 
     if (!IsPingedWithin(MASTERNODE_REMOVAL_SECONDS)) {
@@ -213,7 +216,15 @@ void CMasternode::Check(bool forceCheck)
         return;
     }
 
-    if (!unitTest) {
+    if (PQMN::Applies(*this)) {
+        TRY_LOCK(cs_main, lockMain);
+        if (!lockMain) return;
+        std::vector<unsigned char> oper;
+        if (!PQMN::OperatorKey(*this, oper)) {
+            activeState = MASTERNODE_VIN_SPENT;
+            return;
+        }
+    } else if (!unitTest) {
         CValidationState state;
         CMutableTransaction tx = CMutableTransaction();
         CTxOut vout = CTxOut((MASTERNODE_COLLATERAL-0.01) * COIN, masternodeSigner.collateralPubKey);
@@ -258,7 +269,7 @@ int64_t CMasternode::GetLastPaid()
     if (pindexPrev == NULL) return false;
 
     CScript mnpayee;
-    mnpayee = GetScriptForDestination(pubKeyCollateralAddress.GetID());
+    mnpayee = PQMN::Payee(*this);
 
     CHashWriter ss(SER_GETHASH, PROTOCOL_VERSION);
     ss << vin;
@@ -312,8 +323,7 @@ int CMasternode::GetLastPaidBlock()
     if (pindex == NULL)
         return 0;
 
-    const CScript payee =
-        GetScriptForDestination(pubKeyCollateralAddress.GetID());
+    const CScript payee = PQMN::Payee(*this);
 
     const int nMaxBlocks =
         static_cast<int>(mnodeman.CountEnabled() * 1.25);
@@ -513,6 +523,12 @@ bool CMasternodeBroadcast::Create(CTxIn txin, CService service, CKey keyCollater
 
 bool CMasternodeBroadcast::CheckAndUpdate(int& nDos)
 {
+    if (PQMN::Applies(*this)) {
+        if (!PQMN::VerifyBroadcast(*this)) { nDos = 100; return false; }
+        CMasternode* existing = mnodeman.Find(vin);
+        if (existing && (sigTime <= existing->sigTime || sigTime - existing->sigTime < MASTERNODE_MIN_MNB_SECONDS)) return false;
+        return true;
+    }
     // make sure signature isn't in the future (past is OK)
     if (sigTime > GetAdjustedTime() + 60 * 60) {
         LogPrint("masternode","mnb - Signature rejected, too far into the future %s\n", vin.prevout.hash.ToString());
@@ -598,6 +614,7 @@ bool CMasternodeBroadcast::CheckAndUpdate(int& nDos)
 
 bool CMasternodeBroadcast::CheckInputsAndAdd(int& nDoS)
 {
+    if (PQMN::Applies(*this)) return PQMN::Admit(*this);
     // we are a masternode with the same vin (i.e. already activated) and this mnb is ours (matches our Masternode privkey)
     // so nothing to do here for us
     if (fMasterNode && vin.prevout == activeMasternode.vin.prevout && pubKeyMasternode == activeMasternode.pubKeyMasternode)
@@ -775,7 +792,8 @@ bool CMasternodePing::CheckAndUpdate(int& nDos, bool fRequireEnabled)
             std::string strMessage = vin.ToString() + blockHash.ToString() + boost::lexical_cast<std::string>(sigTime);
 
             std::string errorMessage = "";
-            if (!masternodeSigner.VerifyMessage(pmn->pubKeyMasternode, vchSig, strMessage, errorMessage)) {
+            if (PQMN::Applies(*pmn) ? !PQMN::VerifyPing(*this, *pmn) :
+                !masternodeSigner.VerifyMessage(pmn->pubKeyMasternode, vchSig, strMessage, errorMessage)) {
                 LogPrint("masternode","CMasternodePing::CheckAndUpdate - Got bad Masternode address signature %s\n", vin.prevout.hash.ToString());
                 nDos = 33;
                 return false;

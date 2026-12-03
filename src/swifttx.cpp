@@ -4,6 +4,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include "swifttx.h"
+#include "pq/masternode_auth.h"
 #include "activemasternode.h"
 #include "base58.h"
 #include "key.h"
@@ -37,6 +38,8 @@ int nCompleteTXLocks;
 
 void ProcessMessageSwiftTX(CNode* pfrom, std::string& strCommand, CDataStream& vRecv)
 {
+    PQMN::ChainGuard pqChain;
+    if (!pqChain) return;
     if (fLiteMode) return; //disable all masternode related functionality
     if (!IsSporkActive(SPORK_2_SWIFTTX)) return;
     if (!masternodeSync.IsBlockchainSynced()) return;
@@ -134,6 +137,11 @@ void ProcessMessageSwiftTX(CNode* pfrom, std::string& strCommand, CDataStream& v
             return;
         }
 
+        CMasternode* pqNode = mnodeman.Find(ctx.vinMasternode);
+        if ((pqNode && PQMN::Applies(*pqNode)) || PQMN::ProtectedCollateral(ctx.vinMasternode) ||
+            ctx.vchMasterNodeSignature.size() == FBC_PQ_AUTH_SIZE) {
+            if (!pqNode || !ctx.SignatureValid()) return;
+        }
         mapTxLockVote.insert(make_pair(ctx.GetHash(), ctx));
 
         if (ProcessConsensusVote(pfrom, ctx)) {
@@ -293,6 +301,7 @@ void DoConsensusVote(CTransaction& tx, int64_t nBlockHeight)
 //received a consensus vote
 bool ProcessConsensusVote(CNode* pnode, CConsensusVote& ctx)
 {
+    PQMN::ChainGuard chainGuard; if (!chainGuard) return false;
     int n = mnodeman.GetMasternodeRank(ctx.vinMasternode, ctx.nBlockHeight, MIN_SWIFTTX_PROTO_VERSION);
 
     CMasternode* pmn = mnodeman.Find(ctx.vinMasternode);
@@ -469,6 +478,8 @@ bool CConsensusVote::SignatureValid()
         return false;
     }
 
+    if (PQMN::Applies(*pmn))
+        return PQMN::VerifyOperator(*pmn, vchMasterNodeSignature, PQMN::Digest(*this, *pmn), FBC_PQ_DOMAIN_MN_SWIFT);
     if (!masternodeSigner.VerifyMessage(pmn->pubKeyMasternode, vchMasterNodeSignature, strMessage, errorMessage)) {
         LogPrintf("SwiftTX::CConsensusVote::SignatureValid() - Verify message failed\n");
         return false;

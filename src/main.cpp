@@ -8,6 +8,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include "main.h"
+#include "pq/pq.h"
 
 #include "addrman.h"
 #include "alert.h"
@@ -1862,9 +1863,18 @@ bool CScriptCheck::operator()()
 
 bool CheckInputs(const CTransaction& tx, CValidationState& state, const CCoinsViewCache& inputs, bool fScriptChecks, unsigned int flags, bool cacheStore, std::vector<CScriptCheck>* pvChecks)
 {
-
-	CBlockIndex* pindexPrev = mapBlockIndex.find(inputs.GetBestBlock())->second;
-	if (!tx.IsCoinBase() && pindexPrev->nHeight >= 270000) {
+    const bool pqRegtest = Params().NetworkID() == CBaseChainParams::REGTEST;
+    // Network activation is selected here, never by a command-line option or
+    // a transaction. Mainnet and public testnet keep their existing rules.
+    flags &= ~SCRIPT_VERIFY_EXPERIMENTAL_PQ;
+    if (pqRegtest)
+        flags |= SCRIPT_VERIFY_EXPERIMENTAL_PQ;
+    BlockMap::const_iterator best = mapBlockIndex.find(inputs.GetBestBlock());
+    if (best == mapBlockIndex.end())
+        return state.Invalid(error("CheckInputs(): unknown best block"));
+    CBlockIndex* pindexPrev = best->second;
+    const bool enforceInputs = pqRegtest || pindexPrev->nHeight >= 270000;
+    if (!tx.IsCoinBase() && enforceInputs) {
         if (pvChecks)
             pvChecks->reserve(tx.vin.size());
 
@@ -1875,7 +1885,6 @@ bool CheckInputs(const CTransaction& tx, CValidationState& state, const CCoinsVi
 
         // While checking, GetBestBlock() refers to the parent block.
         // This is also true for mempool checks.
-        CBlockIndex* pindexPrev = mapBlockIndex.find(inputs.GetBestBlock())->second;
         int nSpendHeight = pindexPrev->nHeight + 1;
         CAmount nValueIn = 0;
         CAmount nFees = 0;
@@ -1883,6 +1892,15 @@ bool CheckInputs(const CTransaction& tx, CValidationState& state, const CCoinsVi
             const COutPoint& prevout = tx.vin[i].prevout;
             const CCoins* coins = inputs.AccessCoins(prevout.hash);
             assert(coins);
+
+            // A protected coinstake has one input and keeps the stake owner's
+            // protected script at output 1, which also authorizes block signing.
+            if (pqRegtest && tx.IsCoinStake() && fbc_pq_is_script(
+                    coins->vout[prevout.n].scriptPubKey.data(), coins->vout[prevout.n].scriptPubKey.size())) {
+                if (tx.vin.size() != 1 || tx.vout.size() < 2 ||
+                    tx.vout[1].scriptPubKey != coins->vout[prevout.n].scriptPubKey)
+                    return state.Invalid(false, REJECT_INVALID, "bad-pq-stake-owner");
+            }
 
             // If prev is coinbase, check that it's matured
             if (coins->IsCoinBase() || coins->IsCoinStake()) {
@@ -1900,18 +1918,18 @@ bool CheckInputs(const CTransaction& tx, CValidationState& state, const CCoinsVi
         }
 
         if (!tx.IsCoinStake()) {
-             if (nValueIn < tx.GetValueOut() && pindexPrev->nHeight >= 270000)
+             if (nValueIn < tx.GetValueOut())
                 return state.DoS(100, error("CheckInputs() : %s value in (%s) < value out (%s)",
                                           tx.GetHash().ToString(), FormatMoney(nValueIn), FormatMoney(tx.GetValueOut())),
                      REJECT_INVALID, "bad-txns-in-belowout");
 
 
             CAmount nTxFee = nValueIn - tx.GetValueOut();
-            if (nTxFee < 0 && pindexPrev->nHeight >= 270000)
+            if (nTxFee < 0)
                 return state.DoS(100, error("CheckInputs() : %s nTxFee < 0", tx.GetHash().ToString()),
                     REJECT_INVALID, "bad-txns-fee-negative");
             nFees += nTxFee;
-            if (!MoneyRange(nFees) && pindexPrev->nHeight >= 270000)
+            if (!MoneyRange(nFees))
                 return state.DoS(100, error("CheckInputs() : nFees out of range"),
                     REJECT_INVALID, "bad-txns-fee-outofrange");
         }
@@ -1922,7 +1940,7 @@ bool CheckInputs(const CTransaction& tx, CValidationState& state, const CCoinsVi
         // Skip ECDSA signature verification when connecting blocks
         // before the last block chain checkpoint. This is safe because block merkle hashes are
         // still computed and checked, and any change will be caught at the next checkpoint.
-        if (fScriptChecks) {
+        if (fScriptChecks || pqRegtest) {
             for (unsigned int i = 0; i < tx.vin.size(); i++) {
                 const COutPoint& prevout = tx.vin[i].prevout;
                 const CCoins* coins = inputs.AccessCoins(prevout.hash);
@@ -3618,8 +3636,11 @@ bool ProcessNewBlock(CValidationState& state, CNode* pfrom, CBlock* pblock, CDis
     //    return error("ProcessNewBlock() : duplicate proof-of-stake (%s, %d) for block %s", pblock->GetProofOfStake().first.ToString().c_str(), pblock->GetProofOfStake().second, pblock->GetHash().ToString().c_str());
 
     // NovaCoin: check proof-of-stake block signature
-    if (!pblock->CheckBlockSignature())
+    if (!pblock->CheckBlockSignature()) {
+        if (Params().NetworkID() == CBaseChainParams::REGTEST)
+            return state.DoS(100, false, REJECT_INVALID, "bad-block-signature");
         return error("ProcessNewBlock() : bad proof-of-stake block signature");
+    }
 
     if (pblock->GetHash() != Params().HashGenesisBlock() && pfrom != NULL) {
         //if we get this far, check if the prev block is our prev block, if not then request sync and return false
