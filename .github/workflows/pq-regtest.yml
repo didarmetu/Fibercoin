@@ -3,7 +3,7 @@ name: Experimental PQ regtest
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/pq-*']
+    branches: ['post-quantum', 'codex/pq-*']
   pull_request:
     paths:
       - 'src/pq/**'
@@ -14,8 +14,8 @@ on:
       - 'src/primitives/block.cpp'
       - 'src/rpcpq.cpp'
       - 'src/rpcpqmn.cpp'
-      - 'src/masternode*.cpp'
-      - 'src/swifttx.cpp'
+      - 'src/masternode*'
+      - 'src/swifttx.*'
       - 'src/test/pq_masternode_tests.cpp'
       - 'src/rpcserver.cpp'
       - 'src/test/pq_tests.cpp'
@@ -66,6 +66,8 @@ jobs:
         run: python3 contrib/pq-regtest/test_masternode.py --daemon src/fibercoind --cli src/fibercoin-cli
       - name: Test P2P relay, restart persistence and tip disconnections
         run: python3 contrib/pq-regtest/test_p2p_masternode.py --daemon src/fibercoind --cli src/fibercoin-cli
+      - name: Test governance counts and SwiftTX quorum with seven operators
+        run: python3 contrib/pq-regtest/test_quorum.py --daemon src/fibercoind --cli src/fibercoin-cli
       - name: Upload configure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

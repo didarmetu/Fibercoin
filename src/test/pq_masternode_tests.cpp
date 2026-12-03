@@ -107,4 +107,46 @@ BOOST_AUTO_TEST_CASE(payment_budget_final_and_swift_fields)
     BOOST_CHECK(s != PQMN::Digest(swift, mn));
 }
 
+BOOST_AUTO_TEST_CASE(swift_distinct_voters_and_invalid_signatures)
+{
+    CTransactionLock lock;
+    lock.txHash = uint256(7); lock.nBlockHeight = 150;
+    lock.nExpiration = GetTime() + 3600; lock.nTimeout = GetTime() + 300;
+    CConsensusVote vote;
+    vote.txHash = lock.txHash; vote.nBlockHeight = 150; vote.vinMasternode = mn.vin;
+    lock.AddSignature(vote); lock.AddSignature(vote);
+    BOOST_CHECK_EQUAL(lock.vecConsensusVotes.size(), 1U);
+    vote.nBlockHeight++; lock.AddSignature(vote);
+    BOOST_CHECK_EQUAL(lock.vecConsensusVotes.size(), 1U);
+    vote.vinMasternode.prevout.n++; lock.AddSignature(vote);
+    BOOST_CHECK_EQUAL(lock.vecConsensusVotes.size(), 2U);
+    BOOST_CHECK_EQUAL(lock.CountSignatures(), 0); // unknown voters cannot form a quorum
+    SelectParams(CBaseChainParams::MAIN);
+    lock.AddSignature(vote);
+    BOOST_CHECK_EQUAL(lock.vecConsensusVotes.size(), 3U); // legacy behavior is unchanged
+}
+
+BOOST_AUTO_TEST_CASE(governance_does_not_trust_cached_valid_flags)
+{
+    CBudgetVote vote;
+    vote.vin = mn.vin; vote.nProposalHash = uint256(8); vote.nVote = VOTE_YES;
+    vote.nTime = GetTime(); vote.fValid = true;
+    CBudgetProposal proposal;
+    std::string error;
+    BOOST_CHECK(!proposal.AddOrUpdateVote(vote, error));
+    BOOST_CHECK(proposal.mapVotes.empty());
+    proposal.mapVotes[vote.vin.prevout.GetHash()] = vote;
+    BOOST_CHECK_EQUAL(proposal.GetYeas(), 0);
+    BOOST_CHECK_EQUAL(proposal.GetRatio(), 0.0);
+    CFinalizedBudgetVote finalVote;
+    finalVote.vin = mn.vin; finalVote.nBudgetHash = uint256(9);
+    finalVote.nTime = GetTime(); finalVote.fValid = true;
+    CFinalizedBudget final;
+    BOOST_CHECK(!final.AddOrUpdateVote(finalVote, error));
+    final.mapVotes[finalVote.vin.prevout.GetHash()] = finalVote;
+    BOOST_CHECK_EQUAL(final.GetVoteCount(), 0);
+    SelectParams(CBaseChainParams::MAIN);
+    BOOST_CHECK_EQUAL(final.GetVoteCount(), 1); // legacy counting is unchanged
+}
+
 BOOST_AUTO_TEST_SUITE_END()

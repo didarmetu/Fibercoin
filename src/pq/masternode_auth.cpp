@@ -172,6 +172,10 @@ bool Admit(CMasternodeBroadcast& broadcast)
     mnodeman.UpdateMasternodeList(broadcast);
     CMasternode* accepted = mnodeman.Find(broadcast.vin);
     if (!accepted || accepted->sig != broadcast.sig) return false;
+    // The embedded ping was already verified against this new epoch. Native
+    // ping throttling must not leave the old operator's ping on a rotation.
+    accepted->lastPing = broadcast.lastPing;
+    mnodeman.mapSeenMasternodePing[broadcast.lastPing.GetHash()] = broadcast.lastPing;
     accepted->activeState = CMasternode::MASTERNODE_ENABLED;
     broadcast.Relay(); // P2P admission must announce the registration to other peers.
     return true;

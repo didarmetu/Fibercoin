@@ -1479,6 +1479,10 @@ bool CBudgetProposal::IsValid(std::string& strError, bool fCheckCollateral)
 
 bool CBudgetProposal::AddOrUpdateVote(CBudgetVote& vote, std::string& strError)
 {
+    if (Params().NetworkID() == CBaseChainParams::REGTEST) {
+        if (!vote.SignatureValid(true)) { strError = "Invalid regtest vote authorization"; return false; }
+        vote.fValid = true;
+    }
     std::string strAction = "New vote inserted:";
     LOCK(cs);
 
@@ -1529,8 +1533,10 @@ double CBudgetProposal::GetRatio()
     std::map<uint256, CBudgetVote>::iterator it = mapVotes.begin();
 
     while (it != mapVotes.end()) {
-        if ((*it).second.nVote == VOTE_YES) yeas++;
-        if ((*it).second.nVote == VOTE_NO) nays++;
+        if (Params().NetworkID() == CBaseChainParams::REGTEST)
+            (*it).second.fValid = (*it).second.SignatureValid(true);
+        if ((*it).second.nVote == VOTE_YES && (Params().NetworkID() != CBaseChainParams::REGTEST || (*it).second.fValid)) yeas++;
+        if ((*it).second.nVote == VOTE_NO && (Params().NetworkID() != CBaseChainParams::REGTEST || (*it).second.fValid)) nays++;
         ++it;
     }
 
@@ -1545,6 +1551,8 @@ int CBudgetProposal::GetYeas()
 
     std::map<uint256, CBudgetVote>::iterator it = mapVotes.begin();
     while (it != mapVotes.end()) {
+        if (Params().NetworkID() == CBaseChainParams::REGTEST)
+            (*it).second.fValid = (*it).second.SignatureValid(true);
         if ((*it).second.nVote == VOTE_YES && (*it).second.fValid) ret++;
         ++it;
     }
@@ -1558,6 +1566,8 @@ int CBudgetProposal::GetNays()
 
     std::map<uint256, CBudgetVote>::iterator it = mapVotes.begin();
     while (it != mapVotes.end()) {
+        if (Params().NetworkID() == CBaseChainParams::REGTEST)
+            (*it).second.fValid = (*it).second.SignatureValid(true);
         if ((*it).second.nVote == VOTE_NO && (*it).second.fValid) ret++;
         ++it;
     }
@@ -1571,6 +1581,8 @@ int CBudgetProposal::GetAbstains()
 
     std::map<uint256, CBudgetVote>::iterator it = mapVotes.begin();
     while (it != mapVotes.end()) {
+        if (Params().NetworkID() == CBaseChainParams::REGTEST)
+            (*it).second.fValid = (*it).second.SignatureValid(true);
         if ((*it).second.nVote == VOTE_ABSTAIN && (*it).second.fValid) ret++;
         ++it;
     }
@@ -1751,6 +1763,10 @@ CFinalizedBudget::CFinalizedBudget(const CFinalizedBudget& other)
 
 bool CFinalizedBudget::AddOrUpdateVote(CFinalizedBudgetVote& vote, std::string& strError)
 {
+    if (Params().NetworkID() == CBaseChainParams::REGTEST) {
+        if (!vote.SignatureValid(true)) { strError = "Invalid regtest vote authorization"; return false; }
+        vote.fValid = true;
+    }
     LOCK(cs);
 
     uint256 hash = vote.vin.prevout.GetHash();
@@ -2179,4 +2195,16 @@ std::string CBudgetManager::ToString() const
     info << "Proposals: " << (int)mapProposals.size() << ", Budgets: " << (int)mapFinalizedBudgets.size() << ", Seen Budgets: " << (int)mapSeenMasternodeBudgetProposals.size() << ", Seen Budget Votes: " << (int)mapSeenMasternodeBudgetVotes.size() << ", Seen Final Budgets: " << (int)mapSeenFinalizedBudgets.size() << ", Seen Final Budget Votes: " << (int)mapSeenFinalizedBudgetVotes.size();
 
     return info.str();
+}
+
+// Private regtest counts only currently authorized finalized-budget votes.
+int CFinalizedBudget::GetVoteCount()
+{
+    if (Params().NetworkID() != CBaseChainParams::REGTEST) return (int)mapVotes.size();
+    int count = 0;
+    for (std::map<uint256, CFinalizedBudgetVote>::iterator it = mapVotes.begin(); it != mapVotes.end(); ++it) {
+        it->second.fValid = it->second.SignatureValid(true);
+        if (it->second.fValid) ++count;
+    }
+    return count;
 }

@@ -17,6 +17,7 @@
 #include "sync.h"
 #include "util.h"
 #include <boost/lexical_cast.hpp>
+#include <set>
 
 using namespace std;
 using namespace boost;
@@ -103,8 +104,9 @@ void ProcessMessageSwiftTX(CNode* pfrom, std::string& strCommand, CDataStream& v
                 tx.GetHash().ToString().c_str());
 
             BOOST_FOREACH (const CTxIn& in, tx.vin) {
-                if (!mapLockedInputs.count(in.prevout)) {
-                    mapLockedInputs.insert(make_pair(in.prevout, tx.GetHash()));
+                if (!mapLockedInputs.count(in.prevout) ||
+                    (Params().NetworkID() == CBaseChainParams::REGTEST && !PQSwiftLockActive(mapLockedInputs[in.prevout]))) {
+                    mapLockedInputs[in.prevout] = tx.GetHash();
                 }
             }
 
@@ -142,9 +144,11 @@ void ProcessMessageSwiftTX(CNode* pfrom, std::string& strCommand, CDataStream& v
             ctx.vchMasterNodeSignature.size() == FBC_PQ_AUTH_SIZE) {
             if (!pqNode || !ctx.SignatureValid()) return;
         }
-        mapTxLockVote.insert(make_pair(ctx.GetHash(), ctx));
+        const bool pqRegtest = Params().NetworkID() == CBaseChainParams::REGTEST;
+        if (!pqRegtest) mapTxLockVote.insert(make_pair(ctx.GetHash(), ctx));
 
         if (ProcessConsensusVote(pfrom, ctx)) {
+            if (pqRegtest) mapTxLockVote.insert(make_pair(ctx.GetHash(), ctx));
             //Spam/Dos protection
             /*
                 Masternodes will sometimes propagate votes before the transaction is known to the client.
@@ -222,6 +226,7 @@ bool IsIXTXValid(const CTransaction& txCollateral)
 
 int64_t CreateNewLock(CTransaction tx)
 {
+    PQMN::ChainGuard chainGuard; if (!chainGuard) return 0;
     int64_t nTxAge = 0;
     BOOST_REVERSE_FOREACH (CTxIn i, tx.vin) {
         nTxAge = GetInputAge(i);
@@ -260,6 +265,7 @@ int64_t CreateNewLock(CTransaction tx)
 // check if we need to vote on this transaction
 void DoConsensusVote(CTransaction& tx, int64_t nBlockHeight)
 {
+    PQMN::ChainGuard chainGuard; if (!chainGuard) return;
     if (!fMasterNode) return;
 
     int n = mnodeman.GetMasternodeRank(activeMasternode.vin, nBlockHeight, MIN_SWIFTTX_PROTO_VERSION);
@@ -327,6 +333,9 @@ bool ProcessConsensusVote(CNode* pnode, CConsensusVote& ctx)
         return false;
     }
 
+    if (Params().NetworkID() == CBaseChainParams::REGTEST &&
+        (!mapTxLockReq.count(ctx.txHash) || !mapTxLocks.count(ctx.txHash))) return false;
+
     if (!mapTxLocks.count(ctx.txHash)) {
         LogPrintf("SwiftTX::ProcessConsensusVote - New Transaction Lock %s !\n", ctx.txHash.ToString().c_str());
 
@@ -338,6 +347,26 @@ bool ProcessConsensusVote(CNode* pnode, CConsensusVote& ctx)
         mapTxLocks.insert(make_pair(ctx.txHash, newLock));
     } else
         LogPrint("swifttx", "SwiftTX::ProcessConsensusVote - Transaction Lock Exists %s !\n", ctx.txHash.ToString().c_str());
+
+    if (Params().NetworkID() == CBaseChainParams::REGTEST) {
+        std::map<uint256, CTransactionLock>::iterator lock = mapTxLocks.find(ctx.txHash);
+        std::map<uint256, CTransaction>::iterator request = mapTxLockReq.find(ctx.txHash);
+        if (lock == mapTxLocks.end() || request == mapTxLockReq.end() ||
+            lock->second.nBlockHeight != ctx.nBlockHeight || lock->second.nExpiration <= GetTime()) return false;
+        for (std::map<uint256, CTransactionLock>::iterator other = mapTxLocks.begin(); other != mapTxLocks.end(); ++other) {
+            if (other->second.nExpiration <= GetTime()) continue;
+            for (std::vector<CConsensusVote>::iterator vote = other->second.vecConsensusVotes.begin();
+                 vote != other->second.vecConsensusVotes.end(); ++vote) {
+                if (vote->vinMasternode.prevout != ctx.vinMasternode.prevout || !vote->SignatureValid()) continue;
+                if (other->first == ctx.txHash) return false;
+                std::map<uint256, CTransaction>::iterator prior = mapTxLockReq.find(other->first);
+                if (prior == mapTxLockReq.end()) continue;
+                BOOST_FOREACH (const CTxIn& a, request->second.vin)
+                    BOOST_FOREACH (const CTxIn& b, prior->second.vin)
+                        if (a.prevout == b.prevout) return false;
+            }
+        }
+    }
 
     //compile consessus vote
     std::map<uint256, CTransactionLock>::iterator i = mapTxLocks.find(ctx.txHash);
@@ -369,8 +398,9 @@ bool ProcessConsensusVote(CNode* pnode, CConsensusVote& ctx)
 
                 if (mapTxLockReq.count(ctx.txHash)) {
                     BOOST_FOREACH (const CTxIn& in, tx.vin) {
-                        if (!mapLockedInputs.count(in.prevout)) {
-                            mapLockedInputs.insert(make_pair(in.prevout, ctx.txHash));
+                        if (!mapLockedInputs.count(in.prevout) ||
+                            (Params().NetworkID() == CBaseChainParams::REGTEST && !PQSwiftLockActive(mapLockedInputs[in.prevout]))) {
+                            mapLockedInputs[in.prevout] = ctx.txHash;
                         }
                     }
                 }
@@ -393,6 +423,7 @@ bool ProcessConsensusVote(CNode* pnode, CConsensusVote& ctx)
 
 bool CheckForConflictingLocks(CTransaction& tx)
 {
+    PQMN::ChainGuard chainGuard; if (!chainGuard) return true;
     /*
         It's possible (very unlikely though) to get 2 conflicting transaction locks approved by the network.
         In that case, they will cancel each other out.
@@ -401,7 +432,8 @@ bool CheckForConflictingLocks(CTransaction& tx)
         rescan the blocks and find they're acceptable and then take the chain with the most work.
     */
     BOOST_FOREACH (const CTxIn& in, tx.vin) {
-        if (mapLockedInputs.count(in.prevout)) {
+        if (mapLockedInputs.count(in.prevout) &&
+            (Params().NetworkID() != CBaseChainParams::REGTEST || PQSwiftLockActive(mapLockedInputs[in.prevout]))) {
             if (mapLockedInputs[in.prevout] != tx.GetHash()) {
                 LogPrintf("SwiftTX::CheckForConflictingLocks - found two complete conflicting locks - removing both. %s %s", tx.GetHash().ToString().c_str(), mapLockedInputs[in.prevout].ToString().c_str());
                 if (mapTxLocks.count(tx.GetHash())) mapTxLocks[tx.GetHash()].nExpiration = GetTime();
@@ -431,6 +463,7 @@ int64_t GetAverageVoteTime()
 
 void CleanTransactionLocksList()
 {
+    PQMN::ChainGuard chainGuard; if (!chainGuard) return;
     if (chainActive.Tip() == NULL) return;
 
     std::map<uint256, CTransactionLock>::iterator it = mapTxLocks.begin();
@@ -543,23 +576,45 @@ bool CTransactionLock::SignaturesValid()
 
 void CTransactionLock::AddSignature(CConsensusVote& cv)
 {
+    if (Params().NetworkID() == CBaseChainParams::REGTEST) {
+        for (std::vector<CConsensusVote>::const_iterator it = vecConsensusVotes.begin(); it != vecConsensusVotes.end(); ++it)
+            if (it->vinMasternode.prevout == cv.vinMasternode.prevout) return;
+    }
     vecConsensusVotes.push_back(cv);
 }
 
 int CTransactionLock::CountSignatures()
 {
+    PQMN::ChainGuard chainGuard; if (!chainGuard) return 0;
     /*
         Only count signatures where the BlockHeight matches the transaction's blockheight.
         The votes have no proof it's the correct blockheight
     */
 
     if (nBlockHeight == 0) return -1;
+    if (Params().NetworkID() == CBaseChainParams::REGTEST && nExpiration <= GetTime()) return 0;
 
     int n = 0;
+    std::set<COutPoint> voters;
     BOOST_FOREACH (CConsensusVote v, vecConsensusVotes) {
+        if (Params().NetworkID() == CBaseChainParams::REGTEST) {
+            if (v.txHash != txHash || v.nBlockHeight != nBlockHeight || !v.SignatureValid()) continue;
+            // Native rank eligibility was checked at vote admission. Re-entering
+            // rank/masternode checks here can recurse through input-lock checks.
+            if (!voters.insert(v.vinMasternode.prevout).second) continue;
+        }
         if (v.nBlockHeight == nBlockHeight) {
             n++;
         }
     }
     return n;
+}
+
+bool PQSwiftLockActive(const uint256& hash)
+{
+    PQMN::ChainGuard chainGuard;
+    if (!chainGuard) return false;
+    std::map<uint256, CTransactionLock>::iterator it = mapTxLocks.find(hash);
+    return it != mapTxLocks.end() && mapTxLockReq.count(hash) && it->second.nExpiration > GetTime() &&
+           it->second.CountSignatures() >= SWIFTTX_SIGNATURES_REQUIRED;
 }

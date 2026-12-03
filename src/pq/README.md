@@ -230,3 +230,68 @@ competing-branch test. Governance/SwiftTX quorums, crash recovery, partition
 recovery, resource limits and a full audit remain untested. The new full-node
 test is pending until executed on a complete daemon build; portable framing
 tests are not evidence that native transport integration passed.
+
+
+## Stage five: effective governance counts and SwiftTX quorum
+
+Private regtest revalidates proposal and finalized-budget votes at admission
+and when counting. Stored `fValid` flags alone are not authority. A vote whose
+collateral is spent or whose registration epoch was replaced stops contributing
+to current counts, while its cached entry remains inspectable. Native
+outpoint-keyed maps enforce one current vote per collateral; the existing
+one-hour replacement interval is retained. Rotating an operator does not
+bypass that interval for a replacement governance vote.
+
+SwiftTX regtest admission requires a real normally accepted lock request,
+matching native lock height, native top-ten rank eligibility, valid context-8
+authorization and an unexpired lock. Replays are not appended, each collateral
+outpoint contributes at most once, and one voter cannot authorize conflicting
+accepted requests sharing inputs while its prior authorization remains valid.
+A rejected vote is not inserted in the seen cache, so a signed wrong-height
+vote cannot poison the identity of a later correct-height vote.
+
+Current regtest counts recheck transaction/height binding, cryptographic
+authorization, collateral/registration epoch, expiry and distinct outpoints.
+Rank is checked at native vote admission rather than recursively re-entering
+masternode/input-lock validation while counting. A cached input mapping is
+not enforced on regtest after its effective quorum drops below six. These
+are explicitly experimental *dynamic* eligibility rules: operator rotation
+or spending collateral can revoke an existing effective lock. They are not a
+settled production finality or historical-membership policy. Mainnet and
+public testnet retain their existing counting/enforcement behavior.
+
+A verified registration's embedded ping now replaces the cached ping even
+when native ping throttling would otherwise leave an old epoch's ping attached.
+
+The `pqmnauth` laboratory RPC adds `quorum_status` (public native count/state
+inspection), `final_template` (one payment matching an existing valid proposal)
+and `final_submit`. Templates use a placeholder fee identifier only to define
+the hash; final admission always checks a real confirmed native 50-FBC fee and
+uses `AddFinalizedBudget`. Neither an injected validity flag nor a synthetic
+quorum counter is exposed. Existing `preparebudget` / `submitbudget` create
+and admit the proposal normally. SwiftTX votes remain verification-only at
+`pqmnauth`; the integration test injects actual requests/votes through P2P.
+
+`test_quorum.py` uses two fresh loopback nodes and seven independently funded
+10,000-test-FBC owner/operator pairs. It creates a real fee-backed proposal and
+finalized budget for future height 288, rejects missing/unconfirmed final fees,
+counts six unique P2P governance votes, rejects duplicate and premature vote
+replacement, and creates an ordinary legacy-wallet IX transaction below the
+native maximum value. It checks five votes do not lock inputs, six distinct
+valid votes do, forged/wrong-height votes do not count, and an unaccepted
+conflicting request cannot form a lock. Rotation removes old-epoch effective
+votes; a seventh voter restores the quorum; a later collateral spend removes
+that operator's contributions on both nodes. Crypto key ownership and quorum
+membership use PQ signatures; the IX transaction itself uses legacy wallet
+inputs/outputs. Protected PQ output scripts in SwiftTX requests are not added
+by this stage.
+
+Thirty portable cases and twelve native cases are now defined. Portable fee
+encoding/interoperability tests can run without the daemon. The two added
+native cases check deduplication and cached-validity rejection; the real
+multi-operator assertions require a full daemon run. At packaging, the new
+native and node tests have not been built/executed here. Earlier stage-four
+Mac/Linux results do not validate the new stage-five changes. Superblock
+payment execution, full Byzantine/conflict certificates, crash/partition and
+deep competing-branch recovery, resource limits, historical quorum snapshots,
+encrypted keys, sporks, migration and independent review remain open.

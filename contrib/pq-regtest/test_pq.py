@@ -66,6 +66,40 @@ class PeerFramingTests(unittest.TestCase):
         self.assertEqual(data[81:81 + data[80]], b"/FibercoinPQStage4:0.1/")
 
 
+class GovernanceFeeTests(unittest.TestCase):
+    def test_native_fee_commitment_and_exact_amount(self):
+        from test_quorum import fee_transaction
+        commitment = bytes(range(32)).hex()
+        raw = []
+        class FakeRPC:
+            def call(self, method, *args):
+                if method == "listunspent": return [{"txid": "11" * 32, "vout": 2, "amount": "50.01", "spendable": True}]
+                if method == "signrawtransaction":
+                    raw.append(args[0]); return {"complete": True, "hex": args[0]}
+                if method == "sendrawtransaction": return "22" * 32
+                raise AssertionError(method)
+        self.assertEqual(fee_transaction(FakeRPC(), commitment), "22" * 32)
+        tx = deserialize(bytes.fromhex(raw[0]))
+        self.assertEqual(len(tx["vout"]), 1)
+        self.assertEqual(tx["vout"][0]["value"], 50 * 100_000_000)
+        self.assertEqual(tx["vout"][0]["script"], b"\x6a\x20" + bytes(range(32))[::-1])
+
+    def test_fee_requires_mature_available_funds(self):
+        from test_quorum import fee_transaction
+        class FakeRPC:
+            def call(self, method, *args):
+                if method == "listunspent": return [{"txid": "11" * 32, "vout": 0, "amount": "49"}]
+                raise AssertionError("Signing must not occur without funds")
+        with self.assertRaises(ValueError): fee_transaction(FakeRPC(), "11" * 32)
+
+    def test_fee_rejects_malformed_target_before_rpc(self):
+        from test_quorum import fee_transaction
+        class FakeRPC:
+            def call(self, *args): raise AssertionError("Malformed commitment must not reach RPC")
+        for target in ["11", "zz" * 32]:
+            with self.assertRaises(ValueError): fee_transaction(FakeRPC(), target)
+
+
 class PQTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

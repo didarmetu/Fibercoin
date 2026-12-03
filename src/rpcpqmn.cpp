@@ -14,6 +14,7 @@
 #include "spork.h"
 #include "utilstrencodings.h"
 #include <algorithm>
+#include <boost/foreach.hpp>
 #include <univalue.h>
 
 namespace {
@@ -104,7 +105,7 @@ void Require(bool valid, const std::string& reason)
 UniValue pqmnauth(const UniValue& params, bool fHelp)
 {
     if (fHelp || params.size() != 1)
-        throw std::runtime_error("pqmnauth \"json_request\"\nPrivate regtest native masternode authentication. Actions: prepare, verify, submit, status. No private keys accepted.");
+        throw std::runtime_error("pqmnauth \"json_request\"\nPrivate regtest native masternode authentication. Actions: prepare, verify, submit, status, final_template, final_submit, quorum_status. No private keys accepted.");
     if (Params().NetworkID() != CBaseChainParams::REGTEST)
         throw JSONRPCError(RPC_METHOD_NOT_FOUND, "PQ masternode experiment is private regtest only");
     UniValue request;
@@ -112,10 +113,76 @@ UniValue pqmnauth(const UniValue& params, bool fHelp)
         !request.isObject() || !request["action"].isStr())
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Expected bounded JSON request string");
     const std::string action = request["action"].get_str();
-    if (action != "prepare" && action != "submit" && action != "verify" && action != "status")
+    if (action != "prepare" && action != "submit" && action != "verify" && action != "status" && action != "final_template" && action != "final_submit" && action != "quorum_status")
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Unknown action");
     LOCK(cs_main);
     if (!chainActive.Tip()) throw JSONRPCError(RPC_IN_WARMUP, "Chain not ready");
+    if (action == "quorum_status") {
+        UniValue result(UniValue::VOBJ);
+        LOCK(budget.cs);
+        if (request["proposal"].isStr()) {
+            CBudgetProposal* proposal = budget.FindProposal(ParseHashUV(request["proposal"], "proposal"));
+            result.push_back(Pair("proposal_exists", proposal != NULL));
+            if (proposal) {
+                result.push_back(Pair("yeas", proposal->GetYeas()));
+                result.push_back(Pair("nays", proposal->GetNays()));
+                result.push_back(Pair("abstains", proposal->GetAbstains()));
+                result.push_back(Pair("stored_budget_votes", (int)proposal->mapVotes.size()));
+            }
+        }
+        if (request["finalized"].isStr()) {
+            CFinalizedBudget* final = budget.FindFinalizedBudget(ParseHashUV(request["finalized"], "finalized"));
+            result.push_back(Pair("finalized_exists", final != NULL));
+            if (final) {
+                result.push_back(Pair("final_votes", final->GetVoteCount()));
+                result.push_back(Pair("stored_final_votes", (int)final->mapVotes.size()));
+            }
+        }
+        if (request["transaction"].isStr()) {
+            const uint256 hash = ParseHashUV(request["transaction"], "transaction");
+            std::map<uint256, CTransactionLock>::iterator lock = mapTxLocks.find(hash);
+            result.push_back(Pair("request_accepted", mapTxLockReq.count(hash) != 0));
+            result.push_back(Pair("swift_required", SWIFTTX_SIGNATURES_REQUIRED));
+            result.push_back(Pair("swift_active", PQSwiftLockActive(hash)));
+            result.push_back(Pair("swift_height", lock == mapTxLocks.end() ? 0 : lock->second.nBlockHeight));
+            result.push_back(Pair("swift_votes", lock == mapTxLocks.end() ? 0 : lock->second.CountSignatures()));
+            result.push_back(Pair("stored_swift_votes", lock == mapTxLocks.end() ? 0 : (int)lock->second.vecConsensusVotes.size()));
+            bool mapped = mapTxLockReq.count(hash) != 0;
+            if (mapped) {
+                BOOST_FOREACH (const CTxIn& in, mapTxLockReq[hash].vin)
+                    if (!mapLockedInputs.count(in.prevout) || mapLockedInputs[in.prevout] != hash) mapped = false;
+            }
+            result.push_back(Pair("inputs_actively_locked", mapped && PQSwiftLockActive(hash)));
+        }
+        return result;
+    }
+    if (action == "final_template" || action == "final_submit") {
+        LOCK(budget.cs);
+        CFinalizedBudgetBroadcast m;
+        if (action == "final_template") {
+            CBudgetProposal* proposal = budget.FindProposal(ParseHashUV(request["proposal"], "proposal"));
+            Require(proposal != NULL, "Unknown proposal");
+            std::string error;
+            Require(proposal->IsValid(error), "Invalid source proposal: " + error);
+            CTxBudgetPayment payment;
+            payment.nProposalHash = proposal->GetHash(); payment.payee = proposal->GetPayee(); payment.nAmount = proposal->GetAmount();
+            std::vector<CTxBudgetPayment> payments(1, payment);
+            // A nonzero placeholder is needed for definition validation only.
+            // Actual admission always checks the real confirmed fee transaction.
+            m = CFinalizedBudgetBroadcast("pq-stage5-final", proposal->GetBlockStart(), payments, uint256(1));
+            Require(m.IsValid(error, false), "Invalid final definition: " + error);
+            UniValue result(UniValue::VOBJ);
+            result.push_back(Pair("hex", Wire(m))); result.push_back(Pair("hash", m.GetHash().ToString()));
+            result.push_back(Pair("fee_amount", (int64_t)BUDGET_FEE_TX)); return result;
+        }
+        m = Decode<CFinalizedBudgetBroadcast>(request);
+        m.nFeeTXHash = ParseHashUV(request["fee"], "fee");
+        std::string error;
+        Require(m.IsValid(error), "Invalid finalized budget: " + error);
+        Require(budget.AddFinalizedBudget(m), "Finalized-budget admission rejected");
+        budget.mapSeenFinalizedBudgets.insert(std::make_pair(m.GetHash(), m)); m.Relay();
+        UniValue result = Checked(m, true); result.push_back(Pair("hash", m.GetHash().ToString())); return result;
+    }
     if (action == "status") {
         const CTxIn vin = Input(request);
         CMasternode* mn = mnodeman.Find(vin);

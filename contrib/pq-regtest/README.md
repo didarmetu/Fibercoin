@@ -187,3 +187,50 @@ quorum count. `status` refreshes protected masternode eligibility.
 There are now 27 standalone cases (including five bounded P2P framing tests)
 and the same ten native cases. New daemon/P2P results require running on your
 full build. Use `src/pq/README.md` for behavior and limits.
+
+
+## Stage five: native governance and SwiftTX counts
+
+Build the stage-five source on a separate experimental branch and run all
+previous tests, then:
+
+```sh
+python3 contrib/pq-regtest/test_quorum.py --daemon src/fibercoind --cli src/fibercoin-cli
+```
+
+The test creates two disposable nodes and seven independent PQ collateral
+owners/operators. Both daemons use random loopback P2P/RPC ports. It starts
+mock time 110 minutes behind wall time so bootstrap ends near wall time;
+there is no daemon restart in this test. Bootstrap blocks before connection
+use RPC; later blocks and native votes use P2P.
+
+Real confirmed native 50-FBC fees back the proposal and finalized budget.
+Missing and unconfirmed final fees must fail admission. The proposal's payment
+start is 288, beyond regtest's PoW phase. No superblock payment is executed.
+Votes go through native admission and count methods, not a test-only counter.
+The test sends a normal signed legacy-wallet transaction through `ix` and
+native `txlvote` messages; one vote per collateral, five insufficient versus
+six sufficient votes, wrong signatures/heights, conflicting unaccepted
+requests, operator rotation, a spare seventh voter and collateral spending are
+checked on both nodes. It reports `result: PASS` only if all assertions complete.
+
+`pqmnauth quorum_status` returns current governance counts, stored vote counts,
+the accepted SwiftTX request's native height, effective/stored signatures,
+required threshold, active lock and active input mappings. `final_template`
+returns a public finalized-budget definition/hash for a valid known proposal.
+`final_submit` takes its hex and a real confirmed `fee` transaction hash and
+performs full native object/fee admission. No private keys, validity override,
+synthetic counts or SwiftTX submission shortcut are accepted.
+
+Regtest quorums use dynamic current authorization: rotating a registration or
+spending collateral can lower existing effective counts and deactivate input
+locks. Cached historical entries are retained. Native rank checks remain at
+admission and governance's one-hour replacement interval remains in effect.
+This policy requires review and historical-membership design before public
+activation. Ordinary legacy networks are unchanged. SwiftTX requests in this
+test use legacy transaction signatures; PQ authorization protects the voters.
+Superblock reward execution, partition/Byzantine scenarios, deep reorgs and
+crash recovery are not established by this test.
+
+Expected suites: 30 portable cases and 12 native cases. New full-daemon results
+remain pending until the stage-five Mac/CI run succeeds.
