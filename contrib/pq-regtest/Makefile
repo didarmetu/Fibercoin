@@ -1,5 +1,6 @@
 # Standalone crypto/wallet tests need only a C/C++ compiler, make, Python 3,
-# and OpenSSL development files. No Boost or Berkeley DB is needed here.
+# OpenSSL development files and Python cryptography for encrypted wallet tests.
+# No Boost or Berkeley DB is needed here.
 ROOT := ../..
 BUILD := build
 CC ?= cc
@@ -31,11 +32,11 @@ $(BUILD)/%.o: $(ROOT)/src/%.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
 check: all
-	FBC_PQ_LIBRARY=$(abspath $(BUILD)/libfbc_pq.so) python3 -m unittest -v test_pq
+	FBC_PQ_LIBRARY=$(abspath $(BUILD)/libfbc_pq.so) python3 -m unittest -v test_pq test_keystore
 
 # Requires Python cryptography with ML-DSA support (46+); mandatory in PQ CI.
 check-interop: all
-	FBC_PQ_LIBRARY=$(abspath $(BUILD)/libfbc_pq.so) FBC_PQ_REQUIRE_INTEROP=1 python3 -m unittest -v test_pq
+	FBC_PQ_LIBRARY=$(abspath $(BUILD)/libfbc_pq.so) FBC_PQ_REQUIRE_INTEROP=1 python3 -m unittest -v test_pq test_keystore
 
 clean:
 	rm -rf $(BUILD) __pycache__

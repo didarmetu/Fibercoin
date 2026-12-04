@@ -94,10 +94,11 @@ consensus: use a fresh datadir with matched prototype binaries.
 
 Stage three adds owner-delegated masternode message authentication on private
 regtest. Automatic/background wallet staking and PQ masternode operation,
-encrypted PQ key storage, spork authentication, GUI/hardware-wallet support,
-migration and mainnet activation remain unimplemented. The external Python
-wallet stores unencrypted keys in new mode-0600 files separately from
-`wallet.dat`; copying only `wallet.dat` does not back up those keys.
+native encrypted key storage, spork authentication, GUI/hardware-wallet support,
+migration and mainnet activation remain unimplemented. The external Python CLI
+now creates encrypted mode-0600 key files separately from `wallet.dat`; legacy
+unencrypted files remain readable for explicit conversion and old test fixtures.
+Copying only `wallet.dat` does not back up the external PQ keys.
 
 ## Stage three: native masternode message authentication
 
@@ -295,3 +296,57 @@ Mac/Linux results do not validate the new stage-five changes. Superblock
 payment execution, full Byzantine/conflict certificates, crash/partition and
 deep competing-branch recovery, resource limits, historical quorum snapshots,
 encrypted keys, sporks, migration and independent review remain open.
+
+
+## Wallet integration, part 1: encrypted external keys
+
+See `doc/post-quantum-roadmap.md` for the complete goal, validated foundation
+and remaining wallet/authority/hardening/migration/activation work. All work
+continues on `post-quantum`; existing tags are retained as immutable checkpoints.
+
+The new CLI key file format `fibercoin-pq-regtest-encrypted-v1` encrypts the
+2,560-byte ML-DSA secret with AES-256-GCM. Authenticated public metadata includes
+format/network/algorithm, address/public key, KDF parameters and salt, and
+cipher/nonce. Each encryption uses a random 16-byte salt and 12-byte nonce.
+Scrypt derives a 32-byte key with fixed N=65536, r=8, p=1 (approximately 64 MiB
+working memory). Unsupported parameters, duplicate JSON keys, malformed
+encodings and oversized files are rejected before costly derivation.
+AES-GCM authentication is required before the plaintext key is used, followed
+by the existing ML-DSA public/secret consistency check. There is no cryptographic
+fallback on failure or custom encryption primitive.
+
+New CLI wallets prompt for a confirmed passphrase; signing prompts locally for
+encrypted files. Passphrases are not accepted as CLI flags, environment-based
+unlocking or RPC parameters. Minimum length is an input policy, not an entropy
+guarantee: use a long unique randomly generated passphrase and preserve it.
+Existing plaintext files require explicit conversion into a new path. Backup
+and restore verify the password, authentication and key pairing before writing
+a byte-exact encrypted copy. Rekeying writes a new encryption with fresh salt
+and nonce; it does not remove the old file or revoke an old backup/password.
+
+Files must be owned regular single-link files, mode 0600 or read-only 0400.
+Symlinks, hard links, FIFOs, broad permissions and files over 16 KiB are refused.
+Outputs use a flushed private temporary file and atomic create-if-absent hard
+link publication; existing targets, including symlinks, are never overwritten.
+Temporary names are removed after normal success/failure. File fsync precedes
+publication; directory fsync is attempted where supported. Power-loss durability
+is not established by unit tests. POSIX Mac/Linux file semantics are required.
+
+The external wallet remains separate from wallet.dat and the GUI. The legacy
+`create_wallet(..., passphrase=None)` API remains for valueless existing tests;
+new user-facing CLI wallets always supply a passphrase and are encrypted.
+Python cannot guarantee wiping all copies of passwords and unlocked keys.
+Signing still trusts local node templates where earlier protocol notes state
+that limitation. This format and workflow require independent review before
+holding real assets or public activation.
+
+The new portable suite includes actual terminal prompts/no-echo behavior,
+conversion, rekeying, tamper/wrong-password rejection, bounded KDF/schema checks,
+file safety, byte-exact backup/restore and encrypted owner/operator signing.
+`test_node.py --staking --encrypted` restores distinct key files before spending
+and staking and retains the native negative/block/kernel/maturity/reorg checks.
+New encrypted-daemon validation is pending until run on a full build.
+
+Primary API references:
+- https://cryptography.io/en/latest/hazmat/primitives/aead/#cryptography.hazmat.primitives.ciphers.aead.AESGCM
+- https://cryptography.io/en/latest/hazmat/primitives/key-derivation-functions/#scrypt

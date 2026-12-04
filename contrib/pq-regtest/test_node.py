@@ -15,7 +15,7 @@ import time
 
 from pqwallet import (Crypto, RPC, create_wallet, fund, spend, load_wallet,
                       script_for, sign_input, serialize, satoshis, stake, deserialize,
-                      assemble_stake_block, compact_size)
+                      assemble_stake_block, compact_size, backup_wallet, restore_wallet)
 
 
 def rejected(rpc, raw):
@@ -31,7 +31,7 @@ def rejected(rpc, raw):
     raise AssertionError("Node accepted an invalid PQ spend")
 
 
-def staking_checks(rpc, alice, recovered, crypto):
+def staking_checks(rpc, alice, recovered, crypto, passphrase=None):
     clock = int(time.time()) + 600
     while rpc.call("getblockcount") < 200:
         clock += 240
@@ -40,7 +40,7 @@ def staking_checks(rpc, alice, recovered, crypto):
         height = rpc.call("getblockcount")
         if height % 25 == 0:
             print("Regtest staking setup: height", height, flush=True)
-    candidate = stake(rpc, alice, recovered, 0, crypto)
+    candidate = stake(rpc, alice, recovered, 0, crypto, passphrase)
     raw = bytes.fromhex(candidate["hex"])
     tip = rpc.call("getbestblockhash")
 
@@ -53,7 +53,7 @@ def staking_checks(rpc, alice, recovered, crypto):
     bad = bytearray(raw)
     bad[-1] ^= 1
     reject_block(bytes(bad))
-    pk, sk = load_wallet(alice, crypto)
+    pk, sk = load_wallet(alice, crypto, passphrase)
     digest = bytes.fromhex(candidate["hash"])[::-1]
     auth_size = 1 + 1312 + 2420
     auth = b"\1" + pk + crypto.sign(sk, digest, domain=1)  # wrong signature domain
@@ -90,7 +90,7 @@ def staking_checks(rpc, alice, recovered, crypto):
     assert rpc.call("gettxout", recovered, 0) is None
     assert rpc.call("gettxout", candidate["coinstake_txid"], 1)["confirmations"] == 1
     immature = spend(rpc, alice, candidate["coinstake_txid"], 1,
-                     create_wallet(alice.with_name("stake-recipient.wallet.json"), crypto), "0.01", crypto)
+                     create_wallet(alice.with_name("stake-recipient.wallet.json"), crypto, passphrase), "0.01", crypto, passphrase)
     try:
         rpc.call("sendrawtransaction", immature)
     except subprocess.CalledProcessError as error:
@@ -109,8 +109,9 @@ def staking_checks(rpc, alice, recovered, crypto):
             "immature_spend_rejected": True, "tip_reorganization": "PASS"}
 
 
-def run(daemon, cli, test_staking=False):
+def run(daemon, cli, test_staking=False, encrypted=False):
     crypto = Crypto()
+    passphrase = "regtest-only encrypted wallet passphrase" if encrypted else None
     with tempfile.TemporaryDirectory(prefix="fibercoin-pq-regtest-") as directory:
         root = Path(directory)
         with socket.socket() as sock:
@@ -141,13 +142,13 @@ def run(daemon, cli, test_staking=False):
                 rpc.call("setgenerate", True, 40)
                 assert rpc.call("getblockcount") == 40  # below the old 270,000 gate
                 alice, bob = root / "alice.wallet.json", root / "bob.wallet.json"
-                a = create_wallet(alice, crypto)
-                b = create_wallet(bob, crypto)
+                a = create_wallet(alice, crypto, passphrase)
+                b = create_wallet(bob, crypto, passphrase)
                 funding = rpc.call("sendrawtransaction", fund(rpc, a, "1", "0.01"))
                 rpc.call("setgenerate", True, 1)
                 utxo = rpc.call("gettxout", funding, 0)
                 assert utxo["scriptPubKey"]["hex"] == script_for(a).hex()
-                pk, sk = load_wallet(alice, crypto)
+                pk, sk = load_wallet(alice, crypto, passphrase)
                 base = {"version": 1, "vin": [{"txid": funding, "vout": 0}],
                         "vout": [{"value": satoshis("0.99"), "script": script_for(b)}]}
                 sign_input(base, 0, pk, sk, crypto)
@@ -166,23 +167,46 @@ def run(daemon, cli, test_staking=False):
                 bad = copy.deepcopy(base)
                 sign_input(bad, 0, wrong_pk, wrong_sk, crypto)
                 rejected(rpc, serialize(bad).hex())
-                valid = spend(rpc, alice, funding, 0, b, "0.01", crypto)
+                valid = spend(rpc, alice, funding, 0, b, "0.01", crypto, passphrase)
                 payment = rpc.call("sendrawtransaction", valid)
                 rpc.call("setgenerate", True, 1)
                 assert rpc.call("gettxout", funding, 0) is None
                 received = rpc.call("gettxout", payment, 0)
                 assert received["scriptPubKey"]["hex"] == script_for(b).hex()
                 assert satoshis(received["value"]) == satoshis("0.99")
-                # Recover Bob's external wallet, then spend the received output.
-                recovery = spend(rpc, bob, payment, 0, a, "0.01", crypto)
+                # In encrypted mode, actually restore to a separate key file
+                # before spending: recovery must not silently reuse the original.
+                recovered_wallet = bob
+                if encrypted:
+                    backup = root / "bob.backup.json"
+                    recovered_wallet = root / "bob.restored.json"
+                    assert backup_wallet(bob, backup, crypto, passphrase) == b
+                    try:
+                        restore_wallet(backup, recovered_wallet, crypto, "incorrect wallet passphrase")
+                    except ValueError:
+                        assert not recovered_wallet.exists()
+                    else:
+                        raise AssertionError("Wrong passphrase restored an encrypted backup")
+                    assert restore_wallet(backup, recovered_wallet, crypto, passphrase) == b
+                    assert recovered_wallet.read_bytes() == backup.read_bytes() == bob.read_bytes()
+                recovery = spend(rpc, recovered_wallet, payment, 0, a, "0.01", crypto, passphrase)
                 recovered = rpc.call("sendrawtransaction", recovery)
                 rpc.call("setgenerate", True, 1)
                 assert rpc.call("gettxout", recovered, 0)["confirmations"] == 1
                 result = {"result": "PASS", "height": rpc.call("getblockcount"),
                                   "funding": funding, "payment": payment, "recovered_payment": recovered,
-                                  "invalid_spends_rejected": 4}
+                                  "invalid_spends_rejected": 4, "encrypted_wallets": encrypted}
+                if encrypted:
+                    result["encrypted_backup_restore"] = "PASS"
                 if test_staking:
-                    result.update(staking_checks(rpc, alice, recovered, crypto))
+                    stake_wallet = alice
+                    if encrypted:
+                        alice_backup = root / "alice.backup.json"
+                        stake_wallet = root / "alice.restored.json"
+                        assert backup_wallet(alice, alice_backup, crypto, passphrase) == a
+                        assert restore_wallet(alice_backup, stake_wallet, crypto, passphrase) == a
+                    result.update(staking_checks(rpc, stake_wallet, recovered, crypto, passphrase))
+                    if encrypted: result["encrypted_staking_from_restored_wallet"] = "PASS"
                 print(json.dumps(result))
             except Exception:
                 log.flush()
@@ -210,5 +234,6 @@ if __name__ == "__main__":
     parser.add_argument("--daemon", type=Path, required=True)
     parser.add_argument("--cli", type=Path, required=True)
     parser.add_argument("--staking", action="store_true", help="Also test protected staking at height 201")
+    parser.add_argument("--encrypted", action="store_true", help="Use encrypted wallets and restore before spending")
     args = parser.parse_args()
-    run(args.daemon, args.cli, args.staking)
+    run(args.daemon, args.cli, args.staking, args.encrypted)

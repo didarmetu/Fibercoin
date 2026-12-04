@@ -2,3 +2,5 @@ build/
 build-*/
 __pycache__/
 *.wallet.json
+
+.pq-wallet-*

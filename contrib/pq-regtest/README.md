@@ -1,4 +1,4 @@
-# Fibercoin private regtest PQ prototype
+# Fibercoin PQ — Regtest Build
 
 Experimental, valueless test coins only. This branch does not make mainnet
 quantum-resistant. See [the protocol notes](../../src/pq/README.md) for scope,
@@ -7,7 +7,7 @@ wire format, source provenance, and remaining work.
 ## Run standalone tests
 
 From the repository root on Linux, with a C/C++ compiler, make, Python 3.9+,
-and OpenSSL development headers/libraries installed:
+OpenSSL development headers/libraries and Python `cryptography` installed:
 
 ```sh
 make -C contrib/pq-regtest check
@@ -92,11 +92,12 @@ The helper refuses nodes whose `getblockchaininfo` response does not say regtest
 Legacy node RPCs and the GUI do not understand the new address string; use this
 helper. It tracks no balance history: spending selects an explicit txid/vout.
 
-The separate wallet files contain **unencrypted private keys**. They are created
-exclusively with mode 0600, and the helper refuses broad permissions, symlinks,
-or mismatched public/secret keys. Back up these files to recover PQ outputs;
-`wallet.dat` does not contain them. Python cannot reliably erase every secret
-copy from memory. Do not use this tool to hold assets with real value.
+New CLI wallet files are encrypted and created with mode 0600. The helper
+refuses unsafe file types/permissions and mismatched keys. Legacy plaintext
+files remain readable for explicit conversion; see the encrypted-wallet section
+below. `wallet.dat` does not contain these external keys. Preserve both encrypted
+backups and their passphrase. Python cannot reliably erase every unlocked secret
+copy from memory. Use only valueless private-regtest coins.
 
 
 ## Stage three: protected masternode messages
@@ -144,8 +145,9 @@ The signer defaults to verification only; `--submit` applies a native message.
 Use `--kind ping` after the native interval. Payment votes need `--height` and
 native rank/height eligibility. Budget/final votes need `--target`; proposals
 must already exist for submission. `--kind swift` also needs `--height` and is
-verification-only. Signer keys remain unencrypted separate files; back them up
-individually. The signer trusts the local node's prepared digest.
+verification-only. Signer keys are separate files; use the encrypted-wallet
+commands below for encrypted storage and backups. The signer trusts the local
+node's prepared digest.
 
 A passing authentication test does not establish P2P relay, governance vote
 counting, quorum formation, automatic masternode operation, block reward
@@ -234,3 +236,65 @@ crash recovery are not established by this test.
 
 Expected suites: 30 portable cases and 12 native cases. New full-daemon results
 remain pending until the stage-five Mac/CI run succeeds.
+
+
+## Encrypted external wallets — wallet integration, part 1
+
+The complete project plan is in `doc/post-quantum-roadmap.md`. This milestone
+adds encrypted files and local CLI workflows, not native wallet.dat or GUI
+integration. Work continues on `post-quantum`.
+
+Run these from the repository root after the standalone library is built.
+Wallet-only commands do not require a running daemon:
+
+```sh
+python3 contrib/pq-regtest/pqwallet.py new --wallet alice.wallet.json
+python3 contrib/pq-regtest/pqwallet.py info --wallet alice.wallet.json
+python3 contrib/pq-regtest/pqwallet.py backup --wallet alice.wallet.json --out alice.backup.wallet.json
+python3 contrib/pq-regtest/pqwallet.py restore --wallet alice.backup.wallet.json --out alice.restored.wallet.json
+python3 contrib/pq-regtest/pqwallet.py rekey --wallet alice.wallet.json --out alice.rekeyed.wallet.json
+```
+
+Every encrypted-key operation prompts locally for the passphrase. New/rekeyed
+files require confirmation of the new passphrase. Use a long unique random
+passphrase (at least 12 characters); no passphrase flags, environment-based
+unlocking or piped stdin are accepted. The JSON result contains public data,
+never a private key. Secret copies in Python memory cannot all be guaranteed
+to be erased. Choose private storage and keep keys/backups out of source control;
+`*.wallet.json` and private temporary names are ignored in this tool directory.
+
+Convert a legacy plaintext file explicitly, preserving its original:
+
+```sh
+python3 contrib/pq-regtest/pqwallet.py encrypt --wallet legacy.wallet.json --out encrypted.wallet.json
+```
+
+Conversion/rekeying never changes the address or key pair. The original remains
+usable; conversion does not erase the plaintext original, and rekeying does not
+invalidate older backups/passwords. Handle those copies deliberately. There is
+no forgotten-password recovery mechanism. Existing destination files are never
+overwritten. Backups/restores must be encrypted and are authenticated and checked
+for key consistency before writing. All newly published files are mode 0600.
+The helper refuses symlinks, hard links, unsafe permissions, FIFOs, oversized
+files and unknown/enormous KDF policies. POSIX Mac/Linux access is required.
+
+Existing `spend` and `stake` commands load encrypted files and prompt before
+local signing. `pqmasternode.py` likewise prompts for separate owner/operator
+files; signatures/public fields alone reach RPC. Programmatic test APIs can
+supply passphrases directly; old valueless fixtures can still use the legacy
+plaintext API. There is no persistent unlock cache or automatic background
+staking added by this milestone.
+
+Run the new full encrypted transfer/backup/recovery/staking check:
+
+```sh
+make -C contrib/pq-regtest check-interop
+python3 contrib/pq-regtest/test_node.py --daemon src/fibercoind --cli src/fibercoin-cli --staking --encrypted
+```
+
+The extended node test restores Bob to a separate file before his spend and
+Alice to a separate file before staking. It rejects an incorrect restore
+password before an output file is created, and retains earlier signature,
+kernel, maturity and tip-reorganization checks. It uses a fresh isolated chain.
+Full daemon results require your build; local portable success alone does not
+establish them. Native protocol/consensus code is unchanged in this update.

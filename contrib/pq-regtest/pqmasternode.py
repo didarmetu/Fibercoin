@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """External signing of native protected masternode messages on private regtest.
 
-The owner and operator are separate mode-0600 wallet files. The local regtest
+The owner and operator are separate mode-0600 wallet files; encrypted files
+prompt for their passphrases locally. The local regtest
 node constructs native messages and their digests; it never receives secrets.
 """
 import argparse
@@ -17,15 +18,16 @@ def call(rpc, request):
     return rpc.call("pqmnauth", json.dumps(request, separators=(",", ":")))
 
 
-def signed_request(rpc, kind, fields, operator_wallet, crypto, owner_wallet=None):
+def signed_request(rpc, kind, fields, operator_wallet, crypto, owner_wallet=None,
+                   operator_passphrase=None, owner_passphrase=None):
     if kind not in DOMAINS:
         raise ValueError("Unknown message kind")
-    op_pk, op_sk = load_wallet(operator_wallet, crypto)
+    op_pk, op_sk = load_wallet(operator_wallet, crypto, operator_passphrase)
     request = {**fields, "action": "prepare", "kind": kind}
     if kind == "registration":
         if owner_wallet is None:
             raise ValueError("Registration requires the collateral owner's wallet")
-        owner_pk, owner_sk = load_wallet(owner_wallet, crypto)
+        owner_pk, owner_sk = load_wallet(owner_wallet, crypto, owner_passphrase)
         request.update(owner=owner_pk.hex(), operator=op_pk.hex())
     template = call(rpc, request)
     if template["domain"] != DOMAINS[kind]:

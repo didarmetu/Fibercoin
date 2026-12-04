@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Experimental external wallet for private Fibercoin regtest coins only.
 
-Keys are stored unencrypted in a mode-0600 file, separately from wallet.dat.
-This is a protocol laboratory, not a production wallet.
+New CLI wallets use authenticated encryption in mode-0600 files, separate
+from wallet.dat. Legacy key files remain readable for explicit migration.
+Private regtest only; native wallet/GUI integration is not implemented.
 """
 import argparse
 import copy
@@ -16,7 +17,10 @@ import struct
 import subprocess
 from decimal import Decimal, InvalidOperation
 
-PK_SIZE, SK_SIZE, SIG_SIZE = 1312, 2560, 2420
+from pqkeystore import (PK_SIZE, SK_SIZE, FORMAT as ENCRYPTED_FORMAT, read_document,
+                        write_new, encode, seal, unlock, validate_encrypted, prompt_passphrase)
+
+SIG_SIZE = 2420
 CONTEXT = b"Fibercoin/regtest/pq-spend/v1"
 STAKE_CONTEXT = b"Fibercoin/regtest/pq-stake/v1"
 BLOCK_CONTEXT = b"Fibercoin/regtest/pq-block/v1"
@@ -102,40 +106,65 @@ def script_for(address):
     return PREFIX + bytes.fromhex(encoded)
 
 
-def create_wallet(path, crypto):
-    path = Path(path)
+def create_wallet(path, crypto, passphrase=None):
+    # None preserves the legacy fixture API; the public CLI always supplies a
+    # confirmed passphrase and creates an encrypted wallet.
     pk, sk = crypto.keypair()
     address = address_for(pk)
-    document = {"format": "fibercoin-pq-regtest-v1", "address": address,
-                "public_key": pk.hex(), "secret_key": sk.hex()}
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(str(path), flags, 0o600)
-    with os.fdopen(fd, "w") as handle:
-        json.dump(document, handle)
-        handle.write("\n")
-        handle.flush()
-        os.fsync(handle.fileno())
+    if passphrase is None:
+        document = {"format": "fibercoin-pq-regtest-v1", "address": address,
+                    "public_key": pk.hex(), "secret_key": sk.hex()}
+    else:
+        document = seal(pk, sk, address, passphrase)
+    write_new(path, encode(document))
     return address
 
 
-def load_wallet(path, crypto):
-    fd = os.open(str(path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-    with os.fdopen(fd) as handle:
-        info = os.fstat(handle.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_uid != os.getuid():
-            raise ValueError("Wallet must be an owned regular file with mode 0600")
-        if info.st_size > 10_000:
-            raise ValueError("Wallet file is too large")
-        doc = json.load(handle)
-    if doc.get("format") != "fibercoin-pq-regtest-v1":
+def _load_document(doc, crypto, passphrase=None):
+    if doc.get("format") == ENCRYPTED_FORMAT:
+        validate_encrypted(doc)
+        pk = bytes.fromhex(doc["public_key"])
+        if doc["address"] != address_for(pk): raise ValueError("Invalid wallet address")
+        sk = unlock(doc, prompt_passphrase() if passphrase is None else passphrase)
+    elif doc.get("format") == "fibercoin-pq-regtest-v1":
+        if set(doc) != {"format", "address", "public_key", "secret_key"}:
+            raise ValueError("Invalid legacy wallet schema")
+        if any(not isinstance(doc[key], str) for key in doc): raise ValueError("Invalid legacy wallet fields")
+        pk, sk = bytes.fromhex(doc["public_key"]), bytes.fromhex(doc["secret_key"])
+    else:
         raise ValueError("Unsupported wallet format")
-    pk, sk = bytes.fromhex(doc["public_key"]), bytes.fromhex(doc["secret_key"])
     if len(pk) != PK_SIZE or len(sk) != SK_SIZE or doc["address"] != address_for(pk):
         raise ValueError("Invalid wallet keys or address")
     challenge = sha256(b"Fibercoin regtest wallet key consistency check")
     if not crypto.verify(pk, challenge, crypto.sign(sk, challenge)):
         raise ValueError("Wallet public and secret keys do not match")
     return pk, sk
+
+
+def load_wallet(path, crypto, passphrase=None):
+    doc, _ = read_document(path)
+    return _load_document(doc, crypto, passphrase)
+
+
+def encrypt_wallet(source, destination, crypto, new_passphrase, old_passphrase=None):
+    pk, sk = load_wallet(source, crypto, old_passphrase)
+    address = address_for(pk)
+    write_new(destination, encode(seal(pk, sk, address, new_passphrase)))
+    return address
+
+
+def backup_wallet(source, destination, crypto, passphrase=None):
+    doc, raw = read_document(source)
+    if doc.get("format") != ENCRYPTED_FORMAT:
+        raise ValueError("Encrypt legacy key files before making an encrypted backup")
+    pk, _ = _load_document(doc, crypto, passphrase)
+    write_new(destination, raw)
+    return address_for(pk)
+
+
+def restore_wallet(source, destination, crypto, passphrase=None):
+    # Authentication and key consistency are checked before creating the output.
+    return backup_wallet(source, destination, crypto, passphrase)
 
 
 def compact_size(value):
@@ -254,8 +283,8 @@ def assemble_stake_block(header, coinbase, coinstake, authorization=b""):
     return header + b"\x02" + coinbase + coinstake + compact_size(len(authorization)) + authorization
 
 
-def stake(rpc, path, txid, vout, crypto):
-    pk, sk = load_wallet(path, crypto)
+def stake(rpc, path, txid, vout, crypto, passphrase=None):
+    pk, sk = load_wallet(path, crypto, passphrase)
     request = json.dumps({"txid": txid, "vout": vout, "public_key": pk.hex()}, separators=(",", ":"))
     template = rpc.call("getpqstakeblock", request)
     header = bytes.fromhex(template["header"])
@@ -339,8 +368,8 @@ def fund(rpc, address, amount, fee):
     return signed["hex"]
 
 
-def spend(rpc, path, txid, vout, address, fee, crypto):
-    pk, sk = load_wallet(path, crypto)
+def spend(rpc, path, txid, vout, address, fee, crypto, passphrase=None):
+    pk, sk = load_wallet(path, crypto, passphrase)
     utxo = rpc.call("gettxout", txid, vout)
     if not utxo or utxo["scriptPubKey"]["hex"] != crypto.script(pk).hex():
         raise ValueError("Unspent output does not belong to this PQ wallet")
@@ -355,11 +384,17 @@ def spend(rpc, path, txid, vout, address, fee, crypto):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--library", type=Path)
-    parser.add_argument("--cli", type=Path, default=Path("../../src/fibercoin-cli"))
+    parser.add_argument("--cli", type=Path, default=Path(__file__).resolve().parents[2] / "src/fibercoin-cli")
     parser.add_argument("--datadir", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
     new = commands.add_parser("new")
     new.add_argument("--wallet", type=Path, required=True)
+    for name in ["encrypt", "rekey", "backup", "restore"]:
+        command = commands.add_parser(name)
+        command.add_argument("--wallet", type=Path, required=True)
+        command.add_argument("--out", type=Path, required=True)
+    info = commands.add_parser("info")
+    info.add_argument("--wallet", type=Path, required=True)
     funding = commands.add_parser("fund")
     funding.add_argument("--to", required=True)
     funding.add_argument("--amount", required=True)
@@ -380,7 +415,28 @@ def main():
     try:
         crypto = Crypto(args.library)
         if args.command == "new":
-            print(json.dumps({"address": create_wallet(args.wallet, crypto)}))
+            print(json.dumps({"address": create_wallet(args.wallet, crypto, prompt_passphrase(confirm=True)), "encrypted": True}))
+            return
+        if args.command in ("encrypt", "rekey"):
+            doc, _ = read_document(args.wallet)
+            if args.command == "encrypt" and doc.get("format") != "fibercoin-pq-regtest-v1":
+                raise ValueError("encrypt requires a legacy key file; use rekey for encrypted wallets")
+            if args.command == "rekey" and doc.get("format") != ENCRYPTED_FORMAT:
+                raise ValueError("rekey requires an encrypted wallet")
+            pk, sk = _load_document(doc, crypto)
+            phrase = prompt_passphrase(confirm=True)
+            write_new(args.out, encode(seal(pk, sk, address_for(pk), phrase)))
+            print(json.dumps({"address": address_for(pk), "encrypted": True, "output": str(args.out)}))
+            return
+        if args.command in ("backup", "restore"):
+            operation = backup_wallet if args.command == "backup" else restore_wallet
+            address = operation(args.wallet, args.out, crypto)
+            print(json.dumps({"address": address, "encrypted": True, "output": str(args.out)}))
+            return
+        if args.command == "info":
+            doc, _ = read_document(args.wallet)
+            pk, _ = _load_document(doc, crypto)
+            print(json.dumps({"address": address_for(pk), "public_key": pk.hex(), "encrypted": doc["format"] == ENCRYPTED_FORMAT}))
             return
         if args.datadir is None:
             parser.error("--datadir is required for node operations")
