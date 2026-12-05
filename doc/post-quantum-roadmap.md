@@ -98,11 +98,36 @@ CLI `watch --address ADDRESS [--rescan]` and `balance --address ADDRESS` send on
 public information and require no signing library or passphrase. Native key
 management, automatic coin selection, GUI sending and staking remain open.
 
-Validation in the packaging environment: 54 portable tests passed. Added daemon
-coverage for past-payment rescan, duplicate import/rescan, bad addresses, later
-receives/spends, and native wallet persistence across restart. Those new native
-checks are pending a full daemon build on the Mac and Linux CI; no production
-activation or migration is performed.
+Validation: commit c3d0b6a passed Mac checks and Linux CI:
+https://github.com/didarmetu/Fibercoin/actions/runs/47551162154 .
+The original funding wallet already knew the funding transaction, so its import
+need not have a zero balance. Its corrected test checks tracking, balances,
+spending and restart persistence, but does not alone prove recovery into a
+fresh native wallet. An earlier governance count timeout remains unexplained;
+a separate Mac rerun and Linux CI passed without weakening authorization.
+
+## Wallet integration, part 3: fresh recovery and automatic sends
+
+Implemented: local CLI `send` chooses up to 16 confirmed, mature, unlocked PQ
+inputs, cross-checks each selected output against gettxout, signs every input
+locally and returns protected change to the same PQ address. An explicit fixed
+fee is preserved exactly. Small outputs/change below 10,000 satoshis are
+rejected rather than silently increasing the fee. Selection uses largest-first
+ordering; it is not a fee estimator or privacy optimizer. Broadcast requires
+`--broadcast`; inputs are not reserved across concurrent processes.
+
+The new two-node recovery test uses unrelated native wallets. It confirms old
+receipts are absent before rescan, restores a separate encrypted key file,
+rescans from genesis, receives a later payment, selects two inputs, signs and
+confirms a payment with PQ change, verifies the legacy native signer cannot
+sign it, and checks the fresh native wallet again after clean restart.
+
+Packaging validation: 66 portable tests passed, including real ML-DSA signing
+of multiple inputs, fee/change conservation, mutation rejection, locked and
+immature exclusions, stale outputs, wrong passwords and input limits. New
+fresh-wallet daemon validation is pending the Mac run and Linux CI. No native
+signing-key storage, GUI, public-network activation or migration is included.
+
 
 ## Working rule
 

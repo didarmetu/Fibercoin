@@ -382,6 +382,70 @@ def spend(rpc, path, txid, vout, address, fee, crypto, passphrase=None):
     return serialize(sign_input(tx, 0, pk, sk, crypto)).hex()
 
 
+
+MAX_SEND_INPUTS = 16
+MIN_SEND_OUTPUT = 10_000  # Conservative fixed regtest floor; never silently add dust to the fee.
+
+
+def send(rpc, path, address, amount, fee, crypto, passphrase=None):
+    """Build a confirmed-input payment, signing locally; never broadcast here."""
+    destination = script_for(address)
+    target, charge = satoshis(amount), satoshis(fee)
+    if target < MIN_SEND_OUTPUT or target + charge > 21_000_000 * COIN:
+        raise ValueError("Payment is below the regtest output floor or exceeds supply including fee")
+    pk, sk = load_wallet(path, crypto, passphrase)
+    owner = address_for(pk)
+    own_script = crypto.script(pk)
+    tip = rpc.call("getbestblockhash")
+    status = rpc.call("pqwatch", owner, "status")
+    if status.get("address") != owner or status.get("watched") is not True:
+        raise ValueError("Import this PQ address with watch --rescan before sending")
+    locked = {(o["txid"], o["vout"]) for o in rpc.call("listlockunspent")}
+    candidates, seen = [], set()
+    for item in status["outputs"]:
+        txid, vout = item["txid"], item["vout"]
+        if (not isinstance(txid, str) or len(txid) != 64 or
+                any(c not in "0123456789abcdef" for c in txid) or
+                type(vout) is not int or not 0 <= vout <= 0xffffffff or (txid, vout) in seen):
+            raise ValueError("Invalid or duplicate watched outpoint")
+        seen.add((txid, vout))
+        if item["confirmations"] < 1 or item["immature"] or (txid, vout) in locked:
+            continue
+        candidates.append((satoshis(item["amount"]), txid, vout))
+    selected, total = [], 0
+    for value, txid, vout in sorted(candidates, key=lambda x: (-x[0], x[1], x[2])):
+        utxo = rpc.call("gettxout", txid, vout)
+        if (not utxo or utxo["confirmations"] < 1 or utxo["scriptPubKey"]["hex"] != own_script.hex()
+                or satoshis(utxo["value"]) != value):
+            raise ValueError("Watched output changed or does not match this PQ key; refresh and retry")
+        selected.append({"txid": txid, "vout": vout})
+        total += value
+        change = total - target - charge
+        if change == 0 or change >= MIN_SEND_OUTPUT:
+            break
+        if len(selected) >= MAX_SEND_INPUTS:
+            break
+    change = total - target - charge
+    if not selected or change < 0:
+        raise ValueError("Not enough confirmed, mature, unlocked PQ funds (maximum 16 inputs)")
+    if 0 < change < MIN_SEND_OUTPUT:
+        raise ValueError("Change is below the regtest output floor; adjust amount or fee")
+    if rpc.call("getbestblockhash") != tip:
+        raise ValueError("Chain tip changed during selection; refresh and retry")
+    outputs = [{"value": target, "script": destination}]
+    if change:
+        outputs.append({"value": change, "script": own_script})
+    tx = {"version": 1, "vin": selected, "vout": outputs}
+    for index in range(len(selected)):
+        sign_input(tx, index, pk, sk, crypto)
+    raw = serialize(tx)
+    if len(raw) > 100_000:
+        raise ValueError("Signed payment exceeds the regtest size limit")
+    return {"hex": raw.hex(), "txid": hash256(raw)[::-1].hex(), "address": owner,
+            "amount_satoshis": target, "fee_satoshis": charge,
+            "change_satoshis": change, "inputs": len(selected)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--library", type=Path)
@@ -409,12 +473,16 @@ def main():
     spending.add_argument("--txid", required=True)
     spending.add_argument("--vout", type=int, required=True)
     spending.add_argument("--to", required=True)
+    sending = commands.add_parser("send")
+    sending.add_argument("--wallet", type=Path, required=True)
+    sending.add_argument("--to", required=True)
+    sending.add_argument("--amount", required=True)
     staking = commands.add_parser("stake")
     staking.add_argument("--wallet", type=Path, required=True)
     staking.add_argument("--txid", required=True)
     staking.add_argument("--vout", type=int, required=True)
     staking.add_argument("--broadcast", action="store_true")
-    for command in [funding, spending]:
+    for command in [funding, spending, sending]:
         command.add_argument("--fee", default="0.01")
         command.add_argument("--broadcast", action="store_true")
     args = parser.parse_args()
@@ -455,6 +523,15 @@ def main():
         if args.datadir is None:
             parser.error("--datadir is required for node operations")
         rpc = RPC(args.cli, args.datadir)
+        if args.command == "send":
+            result = send(rpc, args.wallet, args.to, args.amount, args.fee, crypto)
+            result["broadcast"] = args.broadcast
+            if args.broadcast:
+                accepted = rpc.call("sendrawtransaction", result["hex"])
+                if accepted != result["txid"]:
+                    raise ValueError("Node returned an inconsistent transaction id")
+            print(json.dumps(result))
+            return
         if args.command == "stake":
             result = stake(rpc, args.wallet, args.txid, args.vout, crypto)
             result["broadcast"] = args.broadcast

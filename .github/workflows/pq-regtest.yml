@@ -76,6 +76,8 @@ jobs:
         run: python3 contrib/pq-regtest/test_quorum.py --daemon src/fibercoind --cli src/fibercoin-cli
       - name: Test encrypted wallet backup, restored spending and staking
         run: python3 contrib/pq-regtest/test_node.py --daemon src/fibercoind --cli src/fibercoin-cli --staking --encrypted --watch
+      - name: Test fresh native wallet recovery and automatic PQ sending
+        run: python3 contrib/pq-regtest/test_wallet_recovery.py --daemon src/fibercoind --cli src/fibercoin-cli
       - name: Upload configure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
