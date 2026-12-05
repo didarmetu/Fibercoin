@@ -109,7 +109,7 @@ def staking_checks(rpc, alice, recovered, crypto, passphrase=None):
             "immature_spend_rejected": True, "tip_reorganization": "PASS"}
 
 
-def run(daemon, cli, test_staking=False, encrypted=False):
+def run(daemon, cli, test_staking=False, encrypted=False, watch=False):
     crypto = Crypto()
     passphrase = "regtest-only encrypted wallet passphrase" if encrypted else None
     with tempfile.TemporaryDirectory(prefix="fibercoin-pq-regtest-") as directory:
@@ -148,6 +148,25 @@ def run(daemon, cli, test_staking=False, encrypted=False):
                 rpc.call("setgenerate", True, 1)
                 utxo = rpc.call("gettxout", funding, 0)
                 assert utxo["scriptPubKey"]["hex"] == script_for(a).hex()
+                if watch:
+                    assert not rpc.call("pqwatch", a)["watched"]
+                    imported = rpc.call("pqwatch", a, "import")
+                    assert imported["watched"] and imported["spendable"] is False
+                    tracked = rpc.call("pqwatch", a, "rescan")
+                    assert tracked["watched"] and tracked["spendable"] is False
+                    assert satoshis(tracked["confirmed"]) == satoshis("1")
+                    assert tracked["outputs"][0]["txid"] == funding
+                    assert tracked["outputs"][0]["spendable"] is False
+                    assert rpc.call("pqwatch", a, "rescan") == tracked
+                    for invalid in (a[:-1] + ("0" if a[-1] != "0" else "1"), a.upper(), "mainnet:" + a):
+                        try:
+                            rpc.call("pqwatch", invalid, "import")
+                        except subprocess.CalledProcessError as error:
+                            assert "Invalid PQ" in error.stderr
+                        else:
+                            raise AssertionError("Invalid PQ address imported")
+                    assert rpc.call("pqwatch", a) == tracked
+                    rpc.call("pqwatch", b, "import")
                 pk, sk = load_wallet(alice, crypto, passphrase)
                 base = {"version": 1, "vin": [{"txid": funding, "vout": 0}],
                         "vout": [{"value": satoshis("0.99"), "script": script_for(b)}]}
@@ -189,6 +208,11 @@ def run(daemon, cli, test_staking=False, encrypted=False):
                         raise AssertionError("Wrong passphrase restored an encrypted backup")
                     assert restore_wallet(backup, recovered_wallet, crypto, passphrase) == b
                     assert recovered_wallet.read_bytes() == backup.read_bytes() == bob.read_bytes()
+                if watch:
+                    assert rpc.call("pqwatch", a)["outputs"] == []
+                    tracked_b = rpc.call("pqwatch", b)
+                    assert satoshis(tracked_b["confirmed"]) == satoshis("0.99")
+                    assert tracked_b["outputs"][0]["txid"] == payment
                 recovery = spend(rpc, recovered_wallet, payment, 0, a, "0.01", crypto, passphrase)
                 recovered = rpc.call("sendrawtransaction", recovery)
                 rpc.call("setgenerate", True, 1)
@@ -198,6 +222,25 @@ def run(daemon, cli, test_staking=False, encrypted=False):
                                   "invalid_spends_rejected": 4, "encrypted_wallets": encrypted}
                 if encrypted:
                     result["encrypted_backup_restore"] = "PASS"
+                if watch:
+                    assert rpc.call("pqwatch", b)["outputs"] == []
+                    before_restart = rpc.call("pqwatch", a)
+                    assert satoshis(before_restart["confirmed"]) == satoshis("0.98")
+                    rpc.call("stop")
+                    node.wait(timeout=30)
+                    node = subprocess.Popen([str(daemon.resolve()), "-datadir=" + str(root), "-regtest", "-keypool=100", "-printtoconsole"], stdout=log, stderr=subprocess.STDOUT)
+                    deadline = time.monotonic() + 180
+                    while True:
+                        try:
+                            rpc = RPC(cli, root)
+                            break
+                        except subprocess.CalledProcessError:
+                            if node.poll() is not None or time.monotonic() >= deadline:
+                                raise RuntimeError("Restart failed")
+                            time.sleep(0.2)
+                    assert rpc.call("pqwatch", a) == before_restart
+                    assert rpc.call("pqwatch", b)["watched"]
+                    result["native_watch_rescan_balance_restart"] = "PASS"
                 if test_staking:
                     stake_wallet = alice
                     if encrypted:
@@ -235,5 +278,6 @@ if __name__ == "__main__":
     parser.add_argument("--cli", type=Path, required=True)
     parser.add_argument("--staking", action="store_true", help="Also test protected staking at height 201")
     parser.add_argument("--encrypted", action="store_true", help="Use encrypted wallets and restore before spending")
+    parser.add_argument("--watch", action="store_true", help="Test native PQ watch-only tracking and restart")
     args = parser.parse_args()
-    run(args.daemon, args.cli, args.staking, args.encrypted)
+    run(args.daemon, args.cli, args.staking, args.encrypted, args.watch)

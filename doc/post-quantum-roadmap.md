@@ -71,7 +71,7 @@ never replace an existing path. These files remain separate from wallet.dat.
 Portable tests include an actual PTY CLI exercise and local encrypted-role
 signing. The extended daemon test uses encrypted wallets, restores separate
 files before spending and staking, and retains the existing signature/kernel,
-maturity and tip-reorganization checks. The encrypted daemon run passed on the Mac: 49 portable tests, 12 native PQ tests, restored encrypted spending/staking and earlier regressions passed. Linux CI for this wallet update remains pending. The packaging environment cannot run the
+maturity and tip-reorganization checks. The encrypted daemon run passed on the Mac: 49 portable tests, 12 native PQ tests, restored encrypted spending/staking and earlier regressions passed. Linux CI passed for commit c516e6c: https://github.com/didarmetu/Fibercoin/actions/runs/47247080587 . The packaging environment cannot run the
 full legacy daemon.
 
 This is not native wallet.dat/GUI integration, hardware-wallet support, a
@@ -81,6 +81,28 @@ responsibilities. Changing a passphrase does not invalidate an old backup.
 Python cannot guarantee wiping every copy of decrypted secrets from memory.
 Power-loss/crash durability and restoration across multiple software versions
 require further tests and review.
+
+## Wallet integration, part 2: native watch-only tracking
+
+Implemented for private regtest: `pqwatch ADDRESS [status|import|rescan]` validates
+PQ address checksums, persists the script in the native wallet watch-only store,
+rescans from genesis on explicit request, and returns confirmed, unconfirmed and
+immature balances with matching unspent outputs. Every output is explicitly
+`spendable: false`: signing keys remain in encrypted external files. `import`
+does not recover earlier payments; use `rescan` for restoration. Rescans hold
+native wallet/chain locks and may take time. Status reports unspent outputs,
+not a complete historical transaction ledger. More than 1,000 matching unspent
+outputs fails explicitly rather than returning a partial balance.
+
+CLI `watch --address ADDRESS [--rescan]` and `balance --address ADDRESS` send only
+public information and require no signing library or passphrase. Native key
+management, automatic coin selection, GUI sending and staking remain open.
+
+Validation in the packaging environment: 54 portable tests passed. Added daemon
+coverage for past-payment rescan, duplicate import/rescan, bad addresses, later
+receives/spends, and native wallet persistence across restart. Those new native
+checks are pending a full daemon build on the Mac and Linux CI; no production
+activation or migration is performed.
 
 ## Working rule
 

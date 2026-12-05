@@ -3,7 +3,8 @@
 
 New CLI wallets use authenticated encryption in mode-0600 files, separate
 from wallet.dat. Legacy key files remain readable for explicit migration.
-Private regtest only; native wallet/GUI integration is not implemented.
+Private regtest only. Native watch-only tracking is available; signing keys
+remain external and GUI integration is not implemented.
 """
 import argparse
 import copy
@@ -395,6 +396,11 @@ def main():
         command.add_argument("--out", type=Path, required=True)
     info = commands.add_parser("info")
     info.add_argument("--wallet", type=Path, required=True)
+    watching = commands.add_parser("watch")
+    watching.add_argument("--address", required=True)
+    watching.add_argument("--rescan", action="store_true")
+    balance = commands.add_parser("balance")
+    balance.add_argument("--address", required=True)
     funding = commands.add_parser("fund")
     funding.add_argument("--to", required=True)
     funding.add_argument("--amount", required=True)
@@ -413,6 +419,14 @@ def main():
         command.add_argument("--broadcast", action="store_true")
     args = parser.parse_args()
     try:
+        if args.command in ("watch", "balance"):
+            script_for(args.address)
+            if args.datadir is None:
+                parser.error("--datadir is required for node operations")
+            rpc = RPC(args.cli, args.datadir)
+            action = ("rescan" if args.rescan else "import") if args.command == "watch" else "status"
+            print(json.dumps(rpc.call("pqwatch", args.address, action)))
+            return
         crypto = Crypto(args.library)
         if args.command == "new":
             print(json.dumps({"address": create_wallet(args.wallet, crypto, prompt_passphrase(confirm=True)), "encrypted": True}))

@@ -5,12 +5,15 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include "bip38.h"
+#include "chainparams.h"
+#include "crypto/sha256.h"
 #include "init.h"
 #include "main.h"
 #include "rpcserver.h"
 #include "script/script.h"
 #include "script/standard.h"
 #include "sync.h"
+#include "txmempool.h"
 #include "util.h"
 #include "utilstrencodings.h"
 #include "utiltime.h"
@@ -485,5 +488,81 @@ UniValue bip38decrypt(const UniValue& params, bool fHelp)
         pwalletMain->ScanForWalletTransactions(chainActive.Genesis(), true);
     }
 
+    return result;
+}
+
+// Public watch-only tracking. Secret keys never enter this RPC or wallet.dat.
+UniValue pqwatch(const UniValue& params, bool fHelp)
+{
+    if (fHelp || params.size() < 1 || params.size() > 2)
+        throw runtime_error("pqwatch \"address\" ( \"status|import|rescan\" )\n"
+                            "Private-regtest PQ watch-only balance and outputs. Import does not rescan; rescan imports and scans from genesis.\n");
+    if (Params().NetworkID() != CBaseChainParams::REGTEST)
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "PQ tracking is restricted to regtest");
+    const std::string address = params[0].get_str();
+    const std::string prefix = "fbc-pq-regtest-v1:";
+    const size_t bodySize = prefix.size() + 64;
+    if (address.size() != bodySize + 9 || address.compare(0, prefix.size(), prefix) != 0 || address[bodySize] != ':')
+        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid PQ regtest address");
+    const std::string commitment = address.substr(prefix.size(), 64);
+    const std::vector<unsigned char> hash = ParseHex(commitment);
+    unsigned char checksum[32];
+    CSHA256().Write(reinterpret_cast<const unsigned char*>(address.data()), bodySize).Finalize(checksum);
+    if (hash.size() != 32 || HexStr(hash.begin(), hash.end()) != commitment ||
+        address.substr(bodySize + 1) != HexStr(checksum, checksum + 4))
+        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid PQ address checksum or encoding");
+    const std::string action = params.size() == 2 ? params[1].get_str() : "status";
+    if (action != "status" && action != "import" && action != "rescan")
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "Expected status, import or rescan");
+    const unsigned char header[] = {0x00, 0x69, 0x08, 'F', 'B', 'C', 'P', 'Q', '0', '0', '1', 0x20};
+    CScript script(header, header + sizeof(header));
+    script.insert(script.end(), hash.begin(), hash.end());
+    LOCK2(cs_main, pwalletMain->cs_wallet);
+    if (action != "status") {
+        if (!pwalletMain->HaveWatchOnly(script)) {
+            pwalletMain->MarkDirty();
+            if (!pwalletMain->AddWatchOnly(script))
+                throw JSONRPCError(RPC_WALLET_ERROR, "Could not persist PQ watched script");
+        }
+        if (action == "rescan") {
+            pwalletMain->ScanForWalletTransactions(chainActive.Genesis(), true);
+            pwalletMain->ReacceptWalletTransactions();
+        }
+    }
+    const bool watched = pwalletMain->HaveWatchOnly(script);
+    CAmount confirmed = 0, unconfirmed = 0, immature = 0;
+    UniValue outputs(UniValue::VARR);
+    if (watched) for (const auto& item : pwalletMain->mapWallet) {
+        const CWalletTx& tx = item.second;
+        const int depth = tx.GetDepthInMainChain();
+        if (depth < 0 || (depth == 0 && !mempool.exists(item.first)) || !IsFinalTx(tx)) continue;
+        const bool matures = (tx.IsCoinBase() || tx.IsCoinStake()) && tx.GetBlocksToMaturity() > 0;
+        for (unsigned int n = 0; n < tx.vout.size(); ++n) {
+            const CTxOut& out = tx.vout[n];
+            if (out.scriptPubKey != script || pwalletMain->IsSpent(item.first, n)) continue;
+            if (outputs.size() >= 1000)
+                throw JSONRPCError(RPC_WALLET_ERROR, "PQ output limit exceeded; no partial balance returned");
+            CAmount& total = matures ? immature : (depth > 0 ? confirmed : unconfirmed);
+            if (!MoneyRange(out.nValue) || !MoneyRange(total + out.nValue))
+                throw JSONRPCError(RPC_WALLET_ERROR, "PQ balance out of range");
+            total += out.nValue;
+            UniValue entry(UniValue::VOBJ);
+            entry.push_back(Pair("txid", item.first.GetHex()));
+            entry.push_back(Pair("vout", (int)n));
+            entry.push_back(Pair("amount", ValueFromAmount(out.nValue)));
+            entry.push_back(Pair("confirmations", depth));
+            entry.push_back(Pair("immature", matures));
+            entry.push_back(Pair("spendable", false));
+            outputs.push_back(entry);
+        }
+    }
+    UniValue result(UniValue::VOBJ);
+    result.push_back(Pair("address", address));
+    result.push_back(Pair("watched", watched));
+    result.push_back(Pair("spendable", false));
+    result.push_back(Pair("confirmed", ValueFromAmount(confirmed)));
+    result.push_back(Pair("unconfirmed", ValueFromAmount(unconfirmed)));
+    result.push_back(Pair("immature", ValueFromAmount(immature)));
+    result.push_back(Pair("outputs", outputs));
     return result;
 }

@@ -267,6 +267,9 @@ UniValue stop(const UniValue& params, bool fHelp)
  */
 extern UniValue getpqstakeblock(const UniValue& params, bool fHelp);
 extern UniValue getpqblockdigest(const UniValue& params, bool fHelp);
+#ifdef ENABLE_WALLET
+extern UniValue pqwatch(const UniValue& params, bool fHelp);
+#endif
 extern UniValue pqmnauth(const UniValue& params, bool fHelp);
 
 static const CRPCCommand vRPCCommands[] =
@@ -377,6 +380,7 @@ static const CRPCCommand vRPCCommands[] =
 #ifdef ENABLE_WALLET
 
         /* Wallet */
+        {"wallet", "pqwatch", &pqwatch, true, true, true},
         {"wallet", "addmultisigaddress", &addmultisigaddress, true, false, true},
         {"wallet", "autocombinerewards", &autocombinerewards, false, false, true},
         {"wallet", "backupwallet", &backupwallet, true, false, true},

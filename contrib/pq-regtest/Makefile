@@ -32,11 +32,11 @@ $(BUILD)/%.o: $(ROOT)/src/%.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
 check: all
-	FBC_PQ_LIBRARY=$(abspath $(BUILD)/libfbc_pq.so) python3 -m unittest -v test_pq test_keystore
+	FBC_PQ_LIBRARY=$(abspath $(BUILD)/libfbc_pq.so) python3 -m unittest -v test_pq test_keystore test_watch
 
 # Requires Python cryptography with ML-DSA support (46+); mandatory in PQ CI.
 check-interop: all
-	FBC_PQ_LIBRARY=$(abspath $(BUILD)/libfbc_pq.so) FBC_PQ_REQUIRE_INTEROP=1 python3 -m unittest -v test_pq test_keystore
+	FBC_PQ_LIBRARY=$(abspath $(BUILD)/libfbc_pq.so) FBC_PQ_REQUIRE_INTEROP=1 python3 -m unittest -v test_pq test_keystore test_watch
 
 clean:
 	rm -rf $(BUILD) __pycache__
