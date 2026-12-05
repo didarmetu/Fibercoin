@@ -124,10 +124,27 @@ sign it, and checks the fresh native wallet again after clean restart.
 
 Packaging validation: 66 portable tests passed, including real ML-DSA signing
 of multiple inputs, fee/change conservation, mutation rejection, locked and
-immature exclusions, stale outputs, wrong passwords and input limits. New
-fresh-wallet daemon validation is pending the Mac run and Linux CI. No native
+immature exclusions, stale outputs, wrong passwords and input limits. Fresh-wallet daemon validation passed on the Mac and Linux CI at c0f4281:
+https://github.com/didarmetu/Fibercoin/actions/runs/47554900048 . No native
 signing-key storage, GUI, public-network activation or migration is included.
 
+
+## Authority-path inventory
+
+Completed source inventory at c0f4281: 193 pinned source/header files searched,
+selected trust/admission/persistence paths traced, with reproducible hashes and
+a read-only discovery tool. See post-quantum-authorities.md and
+post-quantum-authority-evidence.json. Sporks and default-enabled P2P alerts are
+separate legacy central authorities. Spork cache loading does not revalidate
+signatures. Legacy user message proofs and merchant identity are also outside
+the protected PQ paths. Static findings are not demonstrated exploits.
+
+The next implementation contract is post-quantum-spork-design.md: explicit
+regtest-only pinned authority, new contextual domain, canonical fields,
+replay/epoch rules, no legacy fallback, validated persistence and real P2P
+restart/rotation tests. This inventory does not implement PQ sporks or retire
+alerts. Public network policy, native secret-key/GUI work, hardening/review,
+migration and activation remain open. Continue on post-quantum and keep tags.
 
 ## Working rule
 

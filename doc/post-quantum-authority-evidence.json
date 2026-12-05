@@ -1,0 +1,1164 @@
+{
+  "commit": "c0f4281a9bd3ab80400ba6671e91639f4cc71a69",
+  "scope": "All root src C++ sources/headers; primitives and script sources/headers; pq and masternode_auth source/headers; paymentrequestplus, paymentserver and signverifymessagedialog Qt source/headers. Dependency trees and other Qt files are outside this pinned review. Mechanical discovery is not full manual review.",
+  "sources": [
+    {
+      "path": "src/activemasternode.cpp",
+      "sha256": "57f7b7a445ea44cf754a584ec11ca0eb072445edc7d16125e6623162f3e996fb",
+      "git_blob": "e6a4795423bc74c9a206ca870dbdec455e5658db",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/activemasternode.cpp"
+    },
+    {
+      "path": "src/activemasternode.h",
+      "sha256": "a04d61688469d7b76ca07385115506f5a74f546d2e211a755e99178e2ba6e40e",
+      "git_blob": "f26ccf6da8546e49b89176ad6ec8114f82e141e6",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/activemasternode.h"
+    },
+    {
+      "path": "src/addrman.cpp",
+      "sha256": "e9a2962f8298715b65a07115a027f9cd38e45b6a5844f30d3b70d2821c6dafcd",
+      "git_blob": "be0a1051483033c5904618ecfecc7af417f68072",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/addrman.cpp"
+    },
+    {
+      "path": "src/addrman.h",
+      "sha256": "0eb0aa537f49e9f7338be7e2b8822e036aed5b0fa406c06b8dd78066a46707fa",
+      "git_blob": "70d93f41145a8d8aa2a3c0921f889129cd383a12",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/addrman.h"
+    },
+    {
+      "path": "src/alert.cpp",
+      "sha256": "d38f9216ca2270702b1cf8a229e352737186b21e22412886ea7bb59a21ed5984",
+      "git_blob": "9f102cda76ec3174544d20b2a03afc3235e8e9be",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/alert.cpp"
+    },
+    {
+      "path": "src/alert.h",
+      "sha256": "b570dfe83a93008245d0df0a2759763141d87a8f7a575d0afb3ee7f1cc43e512",
+      "git_blob": "2341420b79ccd245a274293848cc4b72c729688f",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/alert.h"
+    },
+    {
+      "path": "src/allocators.cpp",
+      "sha256": "52b47a20583052c64452399bda12d5f03f7c674efeae051f5d7fd3f7ca642221",
+      "git_blob": "df498f7eae7ef89183e47a13b9c6f94d8fe33ef4",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/allocators.cpp"
+    },
+    {
+      "path": "src/allocators.h",
+      "sha256": "e41b89ead7ea637cbe71a404ba427708238f2ed39d6806a3e684b8422aa325f6",
+      "git_blob": "6030222e55172f67bde26f19f0a930fb41c92dd6",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/allocators.h"
+    },
+    {
+      "path": "src/amount.cpp",
+      "sha256": "23b5fd885d7acee695124e537cd4b1e6c74945ed73ba8bcf25c8639877ef15e4",
+      "git_blob": "b1412472e22ebf6335ccb216df88993b76c2e009",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/amount.cpp"
+    },
+    {
+      "path": "src/amount.h",
+      "sha256": "c94abdee48d78c451884e917feab830af637470d63fcdbfa4f354114d13b0808",
+      "git_blob": "73ef51c6b2b472e0cbabf2fd2bdd870de37568ef",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/amount.h"
+    },
+    {
+      "path": "src/arith_uint256.cpp",
+      "sha256": "f691db69ea6a2a2bf691e681472dae0f6a1e2173692b6eba473a2450836b77fb",
+      "git_blob": "1c0b1764b0a9e570503227bffad174d1f0392fe4",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/arith_uint256.cpp"
+    },
+    {
+      "path": "src/arith_uint256.h",
+      "sha256": "d214fe856e76489162ab808f7dc55690bf3404e153209644b482f111ea5cbb24",
+      "git_blob": "8768be247136356b489da0fa966dd53d9973748e",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/arith_uint256.h"
+    },
+    {
+      "path": "src/base58.cpp",
+      "sha256": "26d991ec774574d7bf814252360a9488d36cf36b12ffb5eef865b25c070942d3",
+      "git_blob": "fb367b42463bd146f973d321d7f340f3ddf926c9",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/base58.cpp"
+    },
+    {
+      "path": "src/base58.h",
+      "sha256": "78c0cfade0dc61cde70b7ad0e88be4075eb3d75af04b888148fd8284a95a7311",
+      "git_blob": "4df9e5006ccefefb5297a286b6ada9a77305c935",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/base58.h"
+    },
+    {
+      "path": "src/bignum.h",
+      "sha256": "15cd49f5adcea989887c123553ebaf06e133328c20ac6c4f3df3a96efef20a3e",
+      "git_blob": "a32cfe190af47fbd12a28e19449e44c7a91117a6",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/bignum.h"
+    },
+    {
+      "path": "src/bip38.cpp",
+      "sha256": "3f8ceab2901c92dc884eac5e47a6ccd3abaeb11fa27214b261cf0da43aac1f36",
+      "git_blob": "f7fc01bdefb75244f808c48d68dd5fca02eb0122",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/bip38.cpp"
+    },
+    {
+      "path": "src/bip38.h",
+      "sha256": "efe5d48939269d0e4cb0a4771f314c72b1f9446acc0088d980e58f248c4b87bd",
+      "git_blob": "c1ffd48afeec5d554e8e262beeea4107afa7af2b",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/bip38.h"
+    },
+    {
+      "path": "src/bloom.cpp",
+      "sha256": "1a1a6b4ff2d578b522f5762792175c7c407271aaedb56d6a116721a22a43616f",
+      "git_blob": "eb6ec01a69ed67c1de16636a16cd2b3ac0fc22c1",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/bloom.cpp"
+    },
+    {
+      "path": "src/bloom.h",
+      "sha256": "fe596293cad256b86f65feb8c513dc7d125b8368a897cdad3f020e6d5e60cefa",
+      "git_blob": "6e711a72bb7ce90a350258120a424371c11aceeb",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/bloom.h"
+    },
+    {
+      "path": "src/chain.cpp",
+      "sha256": "138cbebbd921bba061d034e509e7243804334fd3714bcdd78a8d7fddcc10be0d",
+      "git_blob": "d0314308edbaa2f335cb2acfc1cb6dafdfbdcc25",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/chain.cpp"
+    },
+    {
+      "path": "src/chain.h",
+      "sha256": "66450516aa879a551373f57c2c1aeb992055313e6468f093df42cb309eb83e6d",
+      "git_blob": "413c860872b4967a2b95b965c554372aeb4f0ca9",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/chain.h"
+    },
+    {
+      "path": "src/chainparams.cpp",
+      "sha256": "c8636869d5fc07119fec5350bdd252c2e5489f7eb81cedf9935f3613ed5c7d24",
+      "git_blob": "50cf6a408352f31400db3f8946d8dea3e9bcb930",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/chainparams.cpp"
+    },
+    {
+      "path": "src/chainparams.h",
+      "sha256": "701618bda70c6a84a1a14fa33547a8e55bc46280677f6b200bca3c0c8d188be3",
+      "git_blob": "ef355974fe3085a6d7f02754fd57925578947293",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/chainparams.h"
+    },
+    {
+      "path": "src/chainparamsbase.cpp",
+      "sha256": "e24e130e213f92f668c8bea8de12b15641cc927090d847f845953397bafe8d05",
+      "git_blob": "d6123d0fae516f5698bf258fc145bdc8c8f99aea",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/chainparamsbase.cpp"
+    },
+    {
+      "path": "src/chainparamsbase.h",
+      "sha256": "86a422739aa52899416b44d68f6aafb621b140cfa46ddb92076d03f34c74eb42",
+      "git_blob": "5074016e226d996c4e4f874cc560e6598ca577bd",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/chainparamsbase.h"
+    },
+    {
+      "path": "src/chainparamsseeds.h",
+      "sha256": "056a4b5b741230317c39ce97bbcd70ea4ce40da4287fe54a85f5b957bd3208a9",
+      "git_blob": "b14ffffd0bd99e31dfbae199d4f2f4bad41667d9",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/chainparamsseeds.h"
+    },
+    {
+      "path": "src/checkpoints.cpp",
+      "sha256": "d46fe23f577a984486153c629674deff9bd69420c1ddd716d2e76d85dbc96ed4",
+      "git_blob": "3ac8d29b465e928173e9cd24e4bf1a6d973bdade",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/checkpoints.cpp"
+    },
+    {
+      "path": "src/checkpoints.h",
+      "sha256": "3b420365dc84deb0d37a5c41c4b1ad3d3b9ba10182797db66b62f093001a037b",
+      "git_blob": "2fdb2c9783e45ca7626bdf12b3c653b982015528",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/checkpoints.h"
+    },
+    {
+      "path": "src/checkqueue.h",
+      "sha256": "6506e80c0316620d61269e23a104747f80f854dcc54fb2e0d3a5311dad5ace37",
+      "git_blob": "9648347c6653a1d2afef0140caba0f4fea2b36a8",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/checkqueue.h"
+    },
+    {
+      "path": "src/clientversion.cpp",
+      "sha256": "f98c120dd70d3bcda0e93c9a36f319206c3a8a16cb9d893f3d9dc0b21883395f",
+      "git_blob": "99c7a2f761b9675a101a74d145335fff8e21d611",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/clientversion.cpp"
+    },
+    {
+      "path": "src/clientversion.h",
+      "sha256": "9cf3552fd2e3ab31e376a6b4c47cc37f40f9d2387b83c19cbe9810d08f717d84",
+      "git_blob": "e2459ee3e83cfab9e553f14176d8c98498313872",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/clientversion.h"
+    },
+    {
+      "path": "src/coincontrol.h",
+      "sha256": "ccc378eaa6599ba5a52a5f9092cd826cb6056dddda1215081127e986dfdd184e",
+      "git_blob": "10e37d6c6d3781852130abb6930e2e890c7624ea",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/coincontrol.h"
+    },
+    {
+      "path": "src/coins.cpp",
+      "sha256": "7a7c718e89c50d79f763fb94209ece80865f15eb090f1c5dd371b2dc216adf73",
+      "git_blob": "82098061e676ae373303f5d1f1a2faf33e6c8889",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/coins.cpp"
+    },
+    {
+      "path": "src/coins.h",
+      "sha256": "c5e63e0ebfdcc24e8cfd00441b3d9622a3099fa11157e996da3746a65ba49b4a",
+      "git_blob": "e0bb1c4270df75bd33d53eb9247b328b81e2c542",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/coins.h"
+    },
+    {
+      "path": "src/compat.h",
+      "sha256": "f95e78a7525edb82539e9fe1a4af6d54b6723f126d003dcb1c3eee6d05f49f43",
+      "git_blob": "ab573f0ffbd2b6e0049f67cf6a1b8ee7d3d67cf6",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/compat.h"
+    },
+    {
+      "path": "src/compressor.cpp",
+      "sha256": "16874faff8a720ec7c6ab104844608d39fd68a499858371ab1378177aeb1188d",
+      "git_blob": "842ac6543763484adb9d58b0668f9db6b7ecc8e4",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/compressor.cpp"
+    },
+    {
+      "path": "src/compressor.h",
+      "sha256": "78bfe520c6e090d019ab1115f5f43025012532f7d6ed1a4da674b115f6ce1e7b",
+      "git_blob": "887a2c18ecfc8ef19fd6233b1c97fa3a1bf6b496",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/compressor.h"
+    },
+    {
+      "path": "src/core_io.h",
+      "sha256": "29108158a93c9b0ae8c14c1b12d5984f5e69ff5f1a7496604d23baf5aac66f77",
+      "git_blob": "0aa568d611bc4aa18e28f40797765be998b6b336",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/core_io.h"
+    },
+    {
+      "path": "src/core_read.cpp",
+      "sha256": "611e4898e55415a33008e9efc9bd65f2f95193680c5beee2ddfb86d32ba8bf45",
+      "git_blob": "90200ad0ccb7fba5b19d41ef7bdc71b850aafabb",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/core_read.cpp"
+    },
+    {
+      "path": "src/core_write.cpp",
+      "sha256": "17558ea5e490cf310a6883e0f4659b9d97db489aff28268262ebf42761b97405",
+      "git_blob": "f0af3e61973dfce0be7c56e848f23faa06113467",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/core_write.cpp"
+    },
+    {
+      "path": "src/crypter.cpp",
+      "sha256": "ba7b0a608062774652f47039671f677e152ee4e3730e3c68d402d98470c98d3c",
+      "git_blob": "76dac2037a53305e2b580037374c4fb70b755e34",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/crypter.cpp"
+    },
+    {
+      "path": "src/crypter.h",
+      "sha256": "dc47e356fda0f757189e73d080f42dc950244ee0555e80d615ca5ca2f748f2f8",
+      "git_blob": "5d8ce1697e7b03c4328bf96c719bc71a62093477",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/crypter.h"
+    },
+    {
+      "path": "src/db.cpp",
+      "sha256": "9fa7da983acfc065dad9e6feaa73b4458a4649ca363526f3d62c431e83ec32d1",
+      "git_blob": "eeec283e0eb5e88164ef67f6930caf39c433ccb6",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/db.cpp"
+    },
+    {
+      "path": "src/db.h",
+      "sha256": "2f37ddb5994202601b444ace318f510076acdcd09c842b5eb30f9ae44e1f9c3c",
+      "git_blob": "2128c04349c0c8e01329cdab922c5d0459863c4b",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/db.h"
+    },
+    {
+      "path": "src/denomination_functions.cpp",
+      "sha256": "473bf86e616dfe830e0c9bc5e5ee5e61711d65ba4b9619a40dc1939b7f57f954",
+      "git_blob": "ed4aed6e51f2bda051e4d3794353d685b09ebe93",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/denomination_functions.cpp"
+    },
+    {
+      "path": "src/denomination_functions.h",
+      "sha256": "c6a13359305f655bb3b4ca7db3b7c72727609daafaad772989428a4d213ceb83",
+      "git_blob": "822796d08b97cb95db9e327a58f8fb90db0f793f",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/denomination_functions.h"
+    },
+    {
+      "path": "src/eccryptoverify.cpp",
+      "sha256": "a07c0f6d68022a26b16d7659700a65cd72d10a73a2b439cd84d44cdd19cf34cb",
+      "git_blob": "9e11d0a45d3898d33847ae9aec0e3016b6901444",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/eccryptoverify.cpp"
+    },
+    {
+      "path": "src/eccryptoverify.h",
+      "sha256": "d00f6026759d8c43445519be6d8fb457d29bcfb3068a72789e42412c784de787",
+      "git_blob": "869230b91b8f6650df5074ea71575f451a6cfcc9",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/eccryptoverify.h"
+    },
+    {
+      "path": "src/ecwrapper.cpp",
+      "sha256": "f11809be57190cf5ca42f49f6233a332cabae4d772a1793898eeab294b96badf",
+      "git_blob": "c114bb37ce268df996c7ec5bbaa4d9e9f81fd123",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/ecwrapper.cpp"
+    },
+    {
+      "path": "src/ecwrapper.h",
+      "sha256": "0e38c5abb89d08305ef24e2c6d8109adff6114a751051779db00346a975bac80",
+      "git_blob": "9100e8f576790861d28a1818db93fa6b84a6c010",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/ecwrapper.h"
+    },
+    {
+      "path": "src/fibercoin-cli.cpp",
+      "sha256": "d43264065a661567050495bd8e598abc2f8ed003d6354d64534b0945a177179c",
+      "git_blob": "3c725804d21ecf39826265192e659e265376a866",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/fibercoin-cli.cpp"
+    },
+    {
+      "path": "src/fibercoin-tx.cpp",
+      "sha256": "aa26904e87ce78218b1b775483a1dd19f14c9658f0f05fe441a56e82d5cd49ef",
+      "git_blob": "00708d86e4abf3e2f8a36c2c59cbcd6e50787359",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/fibercoin-tx.cpp"
+    },
+    {
+      "path": "src/fibercoind.cpp",
+      "sha256": "4aa937fee31328f08f4a7da0020f4c44697af4b2b84003ce03eaaed0f46f2d43",
+      "git_blob": "b08aeebfdaab6fbc9abac7fc6a1f0dffb4280498",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/fibercoind.cpp"
+    },
+    {
+      "path": "src/hash.cpp",
+      "sha256": "3574368b15b8d78340c0d772fca37fc6e1bdb781fb2368ec4ec2b694336fd4e8",
+      "git_blob": "95070558bca91611436eeb76c53092b59bf42a9b",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/hash.cpp"
+    },
+    {
+      "path": "src/hash.h",
+      "sha256": "3b49e1af3fc879bbf9e090ed3ff2d6384f4fb3a1b5dbdf5183092d420718e0ea",
+      "git_blob": "b27a44c5aa7dfc1d1498c00d3233d6bd1012407f",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/hash.h"
+    },
+    {
+      "path": "src/init.cpp",
+      "sha256": "ac2ebe31318f7d4ce9d2330db657980e9e7cdf23f28a4571ad9bd87ca162aae1",
+      "git_blob": "37a7cbd64e1691428dde52252dc7e554e97f1402",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/init.cpp"
+    },
+    {
+      "path": "src/init.h",
+      "sha256": "fa3d450afc499a225a6868c4297c3ce9d73d4d6e61f57764334a119fdab28a48",
+      "git_blob": "db2968f06f1ca82edde9a59655059779b2047df1",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/init.h"
+    },
+    {
+      "path": "src/kernel.cpp",
+      "sha256": "e664afac4d23913bf1af55bb87a3868f0340cec67e1af15cf188a58b33cb68d8",
+      "git_blob": "b86c5a994b2dac87e20804301b8addd0f50eeb5e",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/kernel.cpp"
+    },
+    {
+      "path": "src/kernel.h",
+      "sha256": "0b8ab582fa7961528ce2368088fd3f2d9dee141b9de92aea7f902c8bb0b67d05",
+      "git_blob": "32173ff28acadf1a47863171a6bb3e80341053d4",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/kernel.h"
+    },
+    {
+      "path": "src/key.cpp",
+      "sha256": "87fb456aa68108462a1c1f37d595409c7645cd15f2cf33fb746efe7faa81947b",
+      "git_blob": "af76305aac559665caec9fd3a67a865af63071ed",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/key.cpp"
+    },
+    {
+      "path": "src/key.h",
+      "sha256": "172610334182e379fcc5eb9d9601f1871054a408ef131df5f449e01c85868966",
+      "git_blob": "9750a4477c941c1d2e6732bad3db272f4ea86b3f",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/key.h"
+    },
+    {
+      "path": "src/keystore.cpp",
+      "sha256": "b0be5a23861a48c4b360940c9fa6b1cf0702639ce4848d56712c57a40bff4783",
+      "git_blob": "3eddb352bde523235c856df5ad8be2c6661d0c33",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/keystore.cpp"
+    },
+    {
+      "path": "src/keystore.h",
+      "sha256": "ff017679afc72ed4610c0d6036a942390f706ad2c29206f0b6f33c16b1a845ce",
+      "git_blob": "ca7a35632184e7f2c391f6c3ffd82c649cbee33d",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/keystore.h"
+    },
+    {
+      "path": "src/leveldbwrapper.cpp",
+      "sha256": "3c645cff7e4267783f239e907a615c4044f0c57ef3f303f81268ffce252c3f1b",
+      "git_blob": "70980fede5ae023756d9284e9de944cb2e057f60",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/leveldbwrapper.cpp"
+    },
+    {
+      "path": "src/leveldbwrapper.h",
+      "sha256": "f2fb6e2a60d68cc1a97b5726eb42ee8737eb021e2e16ec95d2261a18e2a55002",
+      "git_blob": "42479206c89a68945f378555614a87b3e07374da",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/leveldbwrapper.h"
+    },
+    {
+      "path": "src/limitedmap.h",
+      "sha256": "d06a6aaa5f3782871d5d3257742979751c38620b708d68bd9c7bcc7c89c3b8cf",
+      "git_blob": "03727d7c42566cdc00c209b91dd0f17bbaa45a39",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/limitedmap.h"
+    },
+    {
+      "path": "src/main.cpp",
+      "sha256": "cb7f11b3e3670738831d9c18f022662139ee18c58dafa43548d880e40e1e06c9",
+      "git_blob": "c95e4d6dcacba02070f9f377db584a63da9df817",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/main.cpp"
+    },
+    {
+      "path": "src/main.h",
+      "sha256": "3277f5ae058777a81db7951fe03c1134e55843f182659e521fa5aa0b50ce7a63",
+      "git_blob": "21354f0d767136afb69fc4078c9983062298d81a",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/main.h"
+    },
+    {
+      "path": "src/masternode-budget.cpp",
+      "sha256": "5614aaa005525240e07094d9d6402d785c0789091455f523dee19595f6c971bf",
+      "git_blob": "d4383f6b4f9eb2c3e70c5712f9a4181f16027a70",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternode-budget.cpp"
+    },
+    {
+      "path": "src/masternode-budget.h",
+      "sha256": "44611854199eaf1cf277cce1c01a5e7a6733c8f808cf1edc00d94c2a3bd73a9e",
+      "git_blob": "0294cbce24879fda80cd3ad4d631b8f75cc65a5b",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternode-budget.h"
+    },
+    {
+      "path": "src/masternode-helpers.cpp",
+      "sha256": "26c3fc5c30a854e4ba3ae733e03467f3e5f9147547a9e4f77873675c6df2bb53",
+      "git_blob": "6bd5392e46c2f39db2093737872124b0cd342608",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternode-helpers.cpp"
+    },
+    {
+      "path": "src/masternode-helpers.h",
+      "sha256": "3847de074378a448070f95bdf63d73826b83c3b333753f6eb33c0561b75c24bf",
+      "git_blob": "79d8866d264e7aa00a51b61d08fc67259b639aa8",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternode-helpers.h"
+    },
+    {
+      "path": "src/masternode-payments.cpp",
+      "sha256": "6e49c95c0cc4abe2400da9a3c3410fd16fcd2a1a082eb466119a2d08eca462b2",
+      "git_blob": "04da426a35a7f077acb8c51a6fe43f9f25056e1d",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternode-payments.cpp"
+    },
+    {
+      "path": "src/masternode-payments.h",
+      "sha256": "5ebbd414614eefd5a6c21269196bbd6e393e9ef04eea1e780810b2583077bda8",
+      "git_blob": "698a68b828f0caace087be06727b0f666fac1b9b",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternode-payments.h"
+    },
+    {
+      "path": "src/masternode-sync.cpp",
+      "sha256": "7c4cf6de146a2461ba47f22133fe4ab8bbad8301bec52c11878b04b7e90ad34f",
+      "git_blob": "6784419c57691e7f4d5b24e75a031348d12cf169",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternode-sync.cpp"
+    },
+    {
+      "path": "src/masternode-sync.h",
+      "sha256": "7fdc6f13b0a51177412627d6295f57f3a0df9ccbe25d340043c05b90d2a45dce",
+      "git_blob": "f81f207fe4897bbbf85967f54558cf14092966f1",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternode-sync.h"
+    },
+    {
+      "path": "src/masternode.cpp",
+      "sha256": "c7a7aab79c428dbf6a02d3d8295e7c6e3a96f9891e18e5d516536c2ff52ad23f",
+      "git_blob": "a90e8947a0337ccd51da42962f718a2432d8d1d0",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternode.cpp"
+    },
+    {
+      "path": "src/masternode.h",
+      "sha256": "2d648a61191d896453dea89b2d24f5ad9c08bf132d3c9425e5a307604f158b47",
+      "git_blob": "1a7aa4f0c025a1b8e2d0f92e5508623f66571ce0",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternode.h"
+    },
+    {
+      "path": "src/masternodeconfig.cpp",
+      "sha256": "aed96dc533bb156bf651ddb920a74cb296bd1ff4a87b4f61fc8239743a17dc24",
+      "git_blob": "d3cd2192d2bdfa8a469d7c1229723f15f8684ee9",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternodeconfig.cpp"
+    },
+    {
+      "path": "src/masternodeconfig.h",
+      "sha256": "d627eec1aa8a4d4f7d26336926aa875fae41610e5582ced45849f06eb992cc16",
+      "git_blob": "834c09f0b12a5129d3eb98a27d9f169d67168b8b",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternodeconfig.h"
+    },
+    {
+      "path": "src/masternodeman.cpp",
+      "sha256": "52cb857203ab8e479fae7788bf7996f25f8b59af05de57ad081d908ab5ab79d2",
+      "git_blob": "9ef62ca688d8a726fa6e17d46dfcd71bc87f5881",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternodeman.cpp"
+    },
+    {
+      "path": "src/masternodeman.h",
+      "sha256": "c2564d71cd582d6baf979328e215face97783c67714c63f1378a8a5acc19c944",
+      "git_blob": "b6b6116db29407372cb1ebb5f0be82de2ebac183",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/masternodeman.h"
+    },
+    {
+      "path": "src/merkleblock.cpp",
+      "sha256": "9a09a9cf936cb9308dd9991abf0506370763b9e56a06825dedbddb4aae395aa0",
+      "git_blob": "ffd4dd425bb2fe1f8e5890b0234ce1dc47be7887",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/merkleblock.cpp"
+    },
+    {
+      "path": "src/merkleblock.h",
+      "sha256": "b1ed28ad91aca1625157543f920488f9d94e3c15ca438e8be24b6c4e0c7faea0",
+      "git_blob": "fa483b366f22eec2e6f3b89e19b824baebfb0c58",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/merkleblock.h"
+    },
+    {
+      "path": "src/miner.cpp",
+      "sha256": "7af91ce712d18f5343f21aa59df22d63a0a49d4f0378b0444c1c92307ff8f176",
+      "git_blob": "5a601931f549d5a869e89e41b77a94c875ceeb75",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/miner.cpp"
+    },
+    {
+      "path": "src/miner.h",
+      "sha256": "343d08f5bf8e75b4e3c915132c29c2db5b232a0c5f4abdfedfc4e38848c5f529",
+      "git_blob": "1b4847132ec3c67bbcf2d753ff18adcead669d77",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/miner.h"
+    },
+    {
+      "path": "src/mruset.h",
+      "sha256": "1a6d1105f0019b5c45fc7f57aaa5bcf50fbafd631972eed6f77a1427038f841b",
+      "git_blob": "1691875f57bfca781f6d6397bdffe564b84eb5a9",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/mruset.h"
+    },
+    {
+      "path": "src/net.cpp",
+      "sha256": "9c24f0029cf10979589fce0e5df3380a3b467b0085b70cc44c9a067431287e8e",
+      "git_blob": "134a09eb7fe4e95556c59b3ecd888994c1319d33",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/net.cpp"
+    },
+    {
+      "path": "src/net.h",
+      "sha256": "bde03d1f5a8da078de0ba94db9351144dca473820d0ca61b5dde7cd2c4447fd7",
+      "git_blob": "b1a8ef950d9c8be5497bfa64976ac627b68d4366",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/net.h"
+    },
+    {
+      "path": "src/netbase.cpp",
+      "sha256": "e44faebf464ea26dc431bb47dbbb76fab5b3576fa4c5b619faab590b8a2a54d4",
+      "git_blob": "422543bf9dfefbaff35d5599499363da684cea97",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/netbase.cpp"
+    },
+    {
+      "path": "src/netbase.h",
+      "sha256": "08419a9c1036491f8aaea063b2a9034257c73146d8b4503f2807ba5584660e15",
+      "git_blob": "9e5c2e872b35d7f863da8f373400749eda05d1cc",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/netbase.h"
+    },
+    {
+      "path": "src/noui.cpp",
+      "sha256": "a4cfe183ce3f085247e2431226ca0e6865f39d0cf63750db9bae63ff24262ea2",
+      "git_blob": "f7484888ac99cc1789defb8fc763e7a535466f85",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/noui.cpp"
+    },
+    {
+      "path": "src/noui.h",
+      "sha256": "a6c0402590404a18a4932cf1bce402b2d8c6ac8ef1f715f5305e59c8c3813aaa",
+      "git_blob": "dbd4320fa7fc9595fddd132f709135932e05e0c4",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/noui.h"
+    },
+    {
+      "path": "src/pow.cpp",
+      "sha256": "642b1c13023935f95eb47e916dae491656fbf35fde5f3844ff62d74ca89607d3",
+      "git_blob": "685a3c959a1883abf4a3f382d5797877686f7d28",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/pow.cpp"
+    },
+    {
+      "path": "src/pow.h",
+      "sha256": "132febf05539c2c8d17da94726889fbab44a0d80c0ad5f6080a8d71b2ff6270d",
+      "git_blob": "e145618a2ba3eaa5afd2d189364ceb9c47878607",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/pow.h"
+    },
+    {
+      "path": "src/pq/masternode_auth.cpp",
+      "sha256": "181a7ca32c20538b591528b43ede50fafcb84bf8d4d684477a1f760e6143885c",
+      "git_blob": "152c816de9a0fdfc86426acae419baf3e44c70b5",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/pq/masternode_auth.cpp"
+    },
+    {
+      "path": "src/pq/masternode_auth.h",
+      "sha256": "06c4e7b089b3d30be62d828efb275846c20d7ad2c196abf7089b052fd91b0ae3",
+      "git_blob": "f7e324e5ff95071110bd227a5c53e27d630c73b8",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/pq/masternode_auth.h"
+    },
+    {
+      "path": "src/pq/pq.cpp",
+      "sha256": "8d5d3757da1cb52977d8021aaed408f066d694531244b94896cf6b454415983e",
+      "git_blob": "d6a4feccfebfbb85e9d833d3ef549f90477e0ffa",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/pq/pq.cpp"
+    },
+    {
+      "path": "src/pq/pq.h",
+      "sha256": "12d890a91229b41355a4fd5b2d1cccf2f32912028d65c7b60eda63ea50177ee5",
+      "git_blob": "7da79d9bc419a103df261bca2c881bb6bb4c892a",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/pq/pq.h"
+    },
+    {
+      "path": "src/primitives/block.cpp",
+      "sha256": "4821afa303b0a50fd804fbcacc5afa5d944ee3849cbb2f5af13f145c716f7e8d",
+      "git_blob": "0aab25ee71843ad329b76e7a62253e4f7176bb0b",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/primitives/block.cpp"
+    },
+    {
+      "path": "src/primitives/block.h",
+      "sha256": "c7b77d4cb88c8311d93396cb2de14747b823f99089732de7843cbfbbe546df70",
+      "git_blob": "67a188b40d8e6edcfece5a657b761a0162891899",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/primitives/block.h"
+    },
+    {
+      "path": "src/primitives/transaction.cpp",
+      "sha256": "5d9f88745663f133d04d29ac97b7d08ba15794ef75762d0ef16386dadcd904f8",
+      "git_blob": "070255d08cca408e90e95d8f511f5690235608a5",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/primitives/transaction.cpp"
+    },
+    {
+      "path": "src/primitives/transaction.h",
+      "sha256": "3f9c9859e332691bb17ff06a702ab771017ded2111cefdbf26a6f9df7d81acca",
+      "git_blob": "b70797d9b7e246bca7a61bbefd93233f433beea0",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/primitives/transaction.h"
+    },
+    {
+      "path": "src/protocol.cpp",
+      "sha256": "31dca9804a5a1adcc7f989e35a223b22e6b3ffe787821ae3a0af216d6341dcd3",
+      "git_blob": "c39beb3fedf606fc420e040b468ecd39001077a7",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/protocol.cpp"
+    },
+    {
+      "path": "src/protocol.h",
+      "sha256": "d2422467074dcd252b373e25a5811954b7520cb8c834800d759283d404509f67",
+      "git_blob": "25f8324b3e5aaba63f0f50ec16a8f46799ed1de5",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/protocol.h"
+    },
+    {
+      "path": "src/pubkey.cpp",
+      "sha256": "0409df4ac3bffde24a8c9736a4c8434b29e0902b3eb065ceef8da1339e59d942",
+      "git_blob": "faf37d6e8fe0f99b9eefbc2a532b45ce7173292d",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/pubkey.cpp"
+    },
+    {
+      "path": "src/pubkey.h",
+      "sha256": "adddc68ee1dd2cede028368003a23691af2e300bb511e3b076777b4f53040c47",
+      "git_blob": "3feb1d1caaf91caefd975dbfaac4f2524a16ef33",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/pubkey.h"
+    },
+    {
+      "path": "src/qt/paymentrequestplus.cpp",
+      "sha256": "8cd26b90ff32d612b35e8cdd28f79778fd023334074aea647a4b6e051fc3f491",
+      "git_blob": "027febcc651c8d867b9873b2d3808d4db626f69c",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/qt/paymentrequestplus.cpp"
+    },
+    {
+      "path": "src/qt/paymentrequestplus.h",
+      "sha256": "24240ecfb86b342dc0f92b14a5c2980cbe9b41cf43acdd3082e6488d50c0e660",
+      "git_blob": "36f18cc4fa9755d2a9ab743e024d6cd216426380",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/qt/paymentrequestplus.h"
+    },
+    {
+      "path": "src/qt/paymentserver.cpp",
+      "sha256": "c2c68487c340f2e31255ca7f03c431a3f9d184d1257457b5b4e607f7779bf958",
+      "git_blob": "a207f477271d22cf786e7d90c9d73475e0f78043",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/qt/paymentserver.cpp"
+    },
+    {
+      "path": "src/qt/paymentserver.h",
+      "sha256": "5f7d3f4c3c21be9ca2690c67fd1f3a218464ce123417e406ecde2080f5ae631c",
+      "git_blob": "b34a7e0e7e6f6064764abb0a69f1d50cf9f61940",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/qt/paymentserver.h"
+    },
+    {
+      "path": "src/qt/signverifymessagedialog.cpp",
+      "sha256": "2ba0d1217c5d97ad980332916b726fd11706b6093f6fb95d9372fd69455f0c52",
+      "git_blob": "71cc400b0bc0c829f395d67a5cb4d85903ac6745",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/qt/signverifymessagedialog.cpp"
+    },
+    {
+      "path": "src/qt/signverifymessagedialog.h",
+      "sha256": "4eb6aca0a9444623aabcde7883a4fa2d8a90c84d63a80e8f7c016f630bc78dc3",
+      "git_blob": "02c88ebd49215d4dc52132f0812abfbfb25ed617",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/qt/signverifymessagedialog.h"
+    },
+    {
+      "path": "src/random.cpp",
+      "sha256": "f6519a172ed40bbc6e5ac82154eba710b8a481173027942ba94c208b3c9b17ab",
+      "git_blob": "fc9505ae73dbf4422489918d0b3b016078bdfb78",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/random.cpp"
+    },
+    {
+      "path": "src/random.h",
+      "sha256": "8593f07c9fc8821105688a0138a2ffea8b7742d2262673d21415d5d586695643",
+      "git_blob": "aa55ca2b6f3125663eaa0af7136cd34a23acc0ef",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/random.h"
+    },
+    {
+      "path": "src/rest.cpp",
+      "sha256": "93f00fd9c5d9880101b9c819f2428aef01c564e2780bf6559f8af71f46c43b16",
+      "git_blob": "55da5a60d05b97ea9476d939b8d4a20f4d25de2d",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rest.cpp"
+    },
+    {
+      "path": "src/reverse_iterate.h",
+      "sha256": "42c2d8e644294ae134f52828c0c9872e2e04f33763c75f7d030be4689bf6464d",
+      "git_blob": "1fcd080994b3cb67c6019f0ab325cb3688bebc9b",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/reverse_iterate.h"
+    },
+    {
+      "path": "src/reverselock.h",
+      "sha256": "a4ec27cb328810f85f277860614ecab5a734359104aaf7af8eb060ad043927a4",
+      "git_blob": "fac1ccb7931ad4a628c82805f5e7fa93985d5b93",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/reverselock.h"
+    },
+    {
+      "path": "src/rpcblockchain.cpp",
+      "sha256": "90a4d40b843a7e991e97c9ae1a783417687b6bc7127e7a759a7a41d5352baa9c",
+      "git_blob": "1d8e621bfe82a5b8a4218534fab5907e8951f046",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcblockchain.cpp"
+    },
+    {
+      "path": "src/rpcclient.cpp",
+      "sha256": "32c8dcf23b68dd957b2f88fb8dc6344be8d06180df5016b6371009552641f2cb",
+      "git_blob": "8a8370a87b0482e6d45bfe71f8685e75f2563181",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcclient.cpp"
+    },
+    {
+      "path": "src/rpcclient.h",
+      "sha256": "1faa25fe4b98f10b9e81d9bf58f32cad26d16239d0869e42fd86fdfa1ac0282f",
+      "git_blob": "14f1cc160b7c3e7e60b20e0b96fc3abd2f0922cb",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcclient.h"
+    },
+    {
+      "path": "src/rpcdump.cpp",
+      "sha256": "6ec35f2bb3511185e10a5f09c8cab3f5e7ce7e217762774998ba03b13586d929",
+      "git_blob": "12635b95f381964b9eb8787341d364b1ee70cdbe",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcdump.cpp"
+    },
+    {
+      "path": "src/rpcmasternode-budget.cpp",
+      "sha256": "cda9d1808290ffe36b5f95f3e4995994f62755493946b9beb92b7275c7847fd9",
+      "git_blob": "07b87036bb2ac7610c7f302981ecae00ba7fc749",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcmasternode-budget.cpp"
+    },
+    {
+      "path": "src/rpcmasternode.cpp",
+      "sha256": "6ae3728483cb2b08106aaf504d9c9a8e6f7abe4151fb54c0cbead02cea9a1eab",
+      "git_blob": "fb304250a32b7b0d8be601cc2bc3766575b0ef86",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcmasternode.cpp"
+    },
+    {
+      "path": "src/rpcmining.cpp",
+      "sha256": "86cc6d970bb362a1e6ac188f0e791992fef5cfcdbd5c835213a833a36cec699e",
+      "git_blob": "53ded05b89439148ba38be82f7ab931c0f2abfaf",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcmining.cpp"
+    },
+    {
+      "path": "src/rpcmisc.cpp",
+      "sha256": "d338f96b1656e10d3d7204903d4a7ed5a6192c2a9bd7e662e25ae88cc1dbb1b5",
+      "git_blob": "6a0e2ab20d64794a1d0994fa1eba7e722453f518",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcmisc.cpp"
+    },
+    {
+      "path": "src/rpcnet.cpp",
+      "sha256": "68e7ed478edcac556c1729fea7de61fdb4e3e76e0e07447392406b7e2b6d2556",
+      "git_blob": "d9fdaa2af54f897909e4cacc7a68c3d2166d532c",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcnet.cpp"
+    },
+    {
+      "path": "src/rpcpq.cpp",
+      "sha256": "b588ebedb21e1c660f797a4333938791b3134db4e5c06704e6dfb40d378bc487",
+      "git_blob": "363984a0540d4bbf6a882c88fb2f76bcb7c980d6",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcpq.cpp"
+    },
+    {
+      "path": "src/rpcpqmn.cpp",
+      "sha256": "e33638fdd2f320348fc328fdaeb4a96d0474115896c0fe9a9541fca3822cd93f",
+      "git_blob": "03e1d662cb9109acc7dd6551df835840c09cca91",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcpqmn.cpp"
+    },
+    {
+      "path": "src/rpcprotocol.cpp",
+      "sha256": "47e02870bf97114b497e00a3aa197285b5cebf0c7b37a08a430e543e3cb9f362",
+      "git_blob": "95b15d4b640fe68d3a1944961a4febe7cfcafbf6",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcprotocol.cpp"
+    },
+    {
+      "path": "src/rpcprotocol.h",
+      "sha256": "53117b85de653f5671343dc4a51d0d62477d21c9f71978eb80ac05dd22e9feb9",
+      "git_blob": "527c8e0fb8559d3aa0ea524834ca23c186e1e25d",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcprotocol.h"
+    },
+    {
+      "path": "src/rpcrawtransaction.cpp",
+      "sha256": "6549b46d9916c50916bd0fa8b1a0b9976a13a217fcea93f63624a388559579ad",
+      "git_blob": "df6536d2af9a96a1156cf1929a32c7701b011ed5",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcrawtransaction.cpp"
+    },
+    {
+      "path": "src/rpcserver.cpp",
+      "sha256": "26dad74a98056b1be0afb6f7b1796755c10ebe7558c7d3a2ed67c0ce39cb0cdd",
+      "git_blob": "8a378f3197f2d92ef47a5948dae673dda083fa50",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcserver.cpp"
+    },
+    {
+      "path": "src/rpcserver.h",
+      "sha256": "a7e14a7d8bee4b376e313c287bbd5ee974a1c799892b36b968b3e8a9c3e23e90",
+      "git_blob": "7686e8d6a645e5c3756586170015bcf50b5e434b",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcserver.h"
+    },
+    {
+      "path": "src/rpcwallet.cpp",
+      "sha256": "723c2cd830f7c9ee585e3befc6ce1930ce4e0b59103eeebbfb78490edfe21d31",
+      "git_blob": "5bce30f5793167bb903826b9aee26abfd79ffb83",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/rpcwallet.cpp"
+    },
+    {
+      "path": "src/scheduler.cpp",
+      "sha256": "9727ed9a72778ef432de0708fac2beea1c1a8baa5889008395affdde90045113",
+      "git_blob": "52777b61f96c8dfe12455eda77355500d6585369",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/scheduler.cpp"
+    },
+    {
+      "path": "src/scheduler.h",
+      "sha256": "3836775d5546c9996a827adbc8939e7c2355769d2c8e19f08f36bb698638638c",
+      "git_blob": "436659e58bb5a9adf9d7ef9574030c4c3070a7b6",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/scheduler.h"
+    },
+    {
+      "path": "src/script/bitcoinconsensus.cpp",
+      "sha256": "a7952a742d2ce6bce45d6f4dafd27851c21e7c5f158e05b4c6e734b2499338a2",
+      "git_blob": "f0d7e54e77fec62127a7a97ac42abff1c9b03f1e",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/bitcoinconsensus.cpp"
+    },
+    {
+      "path": "src/script/bitcoinconsensus.h",
+      "sha256": "d32d94d8d2091520f308326972325a0c7a456bf4072f74c7e32ee04c0811c367",
+      "git_blob": "a8bb8b50f5262fcd713c62e2c301d826f8abc60f",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/bitcoinconsensus.h"
+    },
+    {
+      "path": "src/script/interpreter.cpp",
+      "sha256": "8ad1af9b5bc93e14e0483d425af0facca7ade09342fc98f4459ac782959bb1af",
+      "git_blob": "c11ac6e8b0d5be96f38b572a9e5f278b1e4e564a",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/interpreter.cpp"
+    },
+    {
+      "path": "src/script/interpreter.h",
+      "sha256": "32931f2899049eca5e44062b4a9851e751ad053452a51cfe51bfc78b3008114b",
+      "git_blob": "f06c59fdbd66a079fcdf6fd89b77ef6d8a8c7c99",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/interpreter.h"
+    },
+    {
+      "path": "src/script/script.cpp",
+      "sha256": "6a9b6b07908d543d43399e22ab3cb1c827b1c33291487c1e933b1fc3931abf18",
+      "git_blob": "c7e55ae87dc22829812f89447ac11c3f02d70434",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/script.cpp"
+    },
+    {
+      "path": "src/script/script.h",
+      "sha256": "f8d59f11be5af2bc300453a76f59efd9ffb0be09355de14558fffd4b597d3e34",
+      "git_blob": "ae15ef7e6ff829dc72d9921d82501f3ddd844579",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/script.h"
+    },
+    {
+      "path": "src/script/script_error.cpp",
+      "sha256": "12c81c455520fcf27252da5a0f27cc92937c41a245c7844460773b3c8846acf1",
+      "git_blob": "5d24ed98ba82dc3cb3e950ebe564c30a0d2660c1",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/script_error.cpp"
+    },
+    {
+      "path": "src/script/script_error.h",
+      "sha256": "a1fcc0158b95057468ddb04ddb1d71beab58f46f09db34deb6f42db716664de1",
+      "git_blob": "091524f35cb34c984e51fa382e65f7734dd81d00",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/script_error.h"
+    },
+    {
+      "path": "src/script/sigcache.cpp",
+      "sha256": "3d016d00cec63c31e95c91608a4aba2d4b86fdb2cfce2a9996a4533aa9200048",
+      "git_blob": "2c4c14ac26ed05fc62954257b2ff61090433e8de",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/sigcache.cpp"
+    },
+    {
+      "path": "src/script/sigcache.h",
+      "sha256": "224b012aa9d530bb966dc90d82124d19eb11e2c53937e6c2b8e71ed6b57c6ae5",
+      "git_blob": "38b032b67b57a780724cc005adaa1b20faf926b6",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/sigcache.h"
+    },
+    {
+      "path": "src/script/sign.cpp",
+      "sha256": "f836c5ff4536f189df8959b85b95e0888e2bab078a7a29412dbd91839fddc013",
+      "git_blob": "8215031da8a22f5cd5e7862846a5daef8431d8fe",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/sign.cpp"
+    },
+    {
+      "path": "src/script/sign.h",
+      "sha256": "97601cd4a0720f17ba5d3c8e336199ab884e0dfb19c689da6241bc4ab71b200e",
+      "git_blob": "a6c5d0ade9b8ff9d7cffe40c6d210523eab35a2b",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/sign.h"
+    },
+    {
+      "path": "src/script/standard.cpp",
+      "sha256": "40c3fcde34f27e5835eba0f5cf726a6716c5903631a14ecfd0734f4c89de5d3b",
+      "git_blob": "2837544835bf2d7eefeccd5f0023274b586a50ba",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/standard.cpp"
+    },
+    {
+      "path": "src/script/standard.h",
+      "sha256": "d3903239d05b031e500ee99666bca0358d9530687e9a44985697cac0e6f85a7d",
+      "git_blob": "bccadaa226de577b75e0dc4cd9f4ccf19fd667e1",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/script/standard.h"
+    },
+    {
+      "path": "src/serialize.h",
+      "sha256": "bf9ac77cc4a21f947caa3d0a084f917d6c3ff463c8280f33666d7f88d5426695",
+      "git_blob": "e07614e92ff9f345b2425c76cc69ff1be319a5f7",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/serialize.h"
+    },
+    {
+      "path": "src/spork.cpp",
+      "sha256": "774cc88535dab99fa336424bbdad91bf18916310706cbe0948a421a7d3ff6177",
+      "git_blob": "bf65246f4fd3c2ac26a5ec3413f4240e1b4fa2df",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/spork.cpp"
+    },
+    {
+      "path": "src/spork.h",
+      "sha256": "5d4049a2dd45b5016cc1c401b28acd85e77cf6eed409ab1965dbe01c506fdfed",
+      "git_blob": "a20245de35299f6495931d1f6e24f223f831d983",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/spork.h"
+    },
+    {
+      "path": "src/sporkdb.cpp",
+      "sha256": "eab972f77d6049a1560a69af8d91ad153008c06f61ddc94f226a3df02f4421b1",
+      "git_blob": "79be1dc7a78ad69e969f4bc93eef9cf4fc71b6b8",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/sporkdb.cpp"
+    },
+    {
+      "path": "src/sporkdb.h",
+      "sha256": "dd4dcead72e221afd2257e0587679c32efb676bb6cffad6d2bbf2c42098f14f5",
+      "git_blob": "f4032021bd9864b741958a66c8642837b76844f5",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/sporkdb.h"
+    },
+    {
+      "path": "src/streams.h",
+      "sha256": "608e8dd1ef3ebf8c0005c60bb85069ea489a0fb1cf30f94ba271d33daabb7fd4",
+      "git_blob": "09cac5131a664206006debed4969ac81063fb946",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/streams.h"
+    },
+    {
+      "path": "src/swifttx.cpp",
+      "sha256": "47439a3fcc9254d41d56f088d664bc238d2c23a13c692bf5b3a7da92c5ee28f5",
+      "git_blob": "f65ef43fe3e9b58e9efbd9bc797d992353ecf19f",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/swifttx.cpp"
+    },
+    {
+      "path": "src/swifttx.h",
+      "sha256": "f73a2c3c6212c259894fc02014a155dde0f7c9bca041e68c6dda2377d4881e2a",
+      "git_blob": "d52ba4b3337a4e7c054b46b6541bd85c274a98c6",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/swifttx.h"
+    },
+    {
+      "path": "src/sync.cpp",
+      "sha256": "36fe141b9c808ec7da3c07438c7fbb12f6379ed54aca62025134476d70eac376",
+      "git_blob": "ef35c9d646a5edec75af6bfda1597a53a2ad8e34",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/sync.cpp"
+    },
+    {
+      "path": "src/sync.h",
+      "sha256": "733309dcd00f02027b1613640f4f2b22f5e17719f704e23800d8cf5c95a89370",
+      "git_blob": "cd0aa7b20e7177c25192e67eb342f735a9690cb9",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/sync.h"
+    },
+    {
+      "path": "src/threadsafety.h",
+      "sha256": "86d310f35a8cfdca15e8888c56444b7762884e8da5d184ee8a295c52e02252d9",
+      "git_blob": "7515d050e725c1c7e18b9147477bbf34a3002ae8",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/threadsafety.h"
+    },
+    {
+      "path": "src/timedata.cpp",
+      "sha256": "83a5addb0a64b40f7fb1e18fd17e37571cbb2594d13278bd8ad6881059a05768",
+      "git_blob": "2a0a8b09a50c044f8949c6dfc0b225eea268901d",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/timedata.cpp"
+    },
+    {
+      "path": "src/timedata.h",
+      "sha256": "bd030d647241a06c5c40162a367d5546167d366f3a5649464132b5ca0f15c8ad",
+      "git_blob": "64595ffc37aa755d89170f49fc269eda588f788a",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/timedata.h"
+    },
+    {
+      "path": "src/tinyformat.h",
+      "sha256": "9e47f6860911a4502b3f97cbd62e1711a5aad7d30ebff02612c01888f55244b1",
+      "git_blob": "68926d6a8e0648bf2a9d466f7b4b5b2e89f6a47c",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/tinyformat.h"
+    },
+    {
+      "path": "src/torcontrol.cpp",
+      "sha256": "6e7bd9ad59341a04837200cf5851c0401f42b5ec52e1d3ba6c1e6390d4862eb8",
+      "git_blob": "4e41dfd565ec9413f968f518078619158bfcbf6e",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/torcontrol.cpp"
+    },
+    {
+      "path": "src/torcontrol.h",
+      "sha256": "f0a54c138d00f16fe4d70d69ea29b8b7b627aab63ec42995a06ab0aaef344bbf",
+      "git_blob": "977dfe3682bb749d2040e64ab628ae08d72ec1d7",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/torcontrol.h"
+    },
+    {
+      "path": "src/txdb.cpp",
+      "sha256": "decbab7b7528bfc526b28ae052a8f07bcdc92464fb0b09686d4ad20fe5900edb",
+      "git_blob": "7a584177196dda3a7c36776deeb4998954762155",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/txdb.cpp"
+    },
+    {
+      "path": "src/txdb.h",
+      "sha256": "b9e012f0cf58c95c8bc9861feb35b277d9c755a0d18e991eba309c877d6d316c",
+      "git_blob": "4dce789a379a9de97feb42021d6c2017e00ee70e",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/txdb.h"
+    },
+    {
+      "path": "src/txmempool.cpp",
+      "sha256": "8273d52ced820eebf4beec5ac17183638f8fde82f0f4d86518de9b76e240e471",
+      "git_blob": "a6ac017cdefd752a9a00fa63c9e47578d4405365",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/txmempool.cpp"
+    },
+    {
+      "path": "src/txmempool.h",
+      "sha256": "2dd89b2c5eac42f3123f21d3acdf8616ac6e00a367332562db88686c88c1f162",
+      "git_blob": "7e4911b9f7783b9a87ddbd72adb04e9ad72a4673",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/txmempool.h"
+    },
+    {
+      "path": "src/ui_interface.h",
+      "sha256": "248085242d544682b4a38dce49878df1f00ecb7dfa1bd9ab031718d98b1b699a",
+      "git_blob": "e61274aab6783b7066b18d2eacba89c976e78b47",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/ui_interface.h"
+    },
+    {
+      "path": "src/uint256.cpp",
+      "sha256": "5334f19a47399b48149d22cd6910978a061a5863e9b6ca031c25d3bca6d86c62",
+      "git_blob": "c2911124150aa4c58ed0cf0089e21d8ab4b371c1",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/uint256.cpp"
+    },
+    {
+      "path": "src/uint256.h",
+      "sha256": "7be1478bf7cff779a559dd428f6adbfbccede574d220bc2acdbf9a7598a86f0c",
+      "git_blob": "bead41d01ca865e72e50dcaf25345a77a74c62ea",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/uint256.h"
+    },
+    {
+      "path": "src/uint512.h",
+      "sha256": "20209ffec4deddf0e8bbb9a0b82df7a20a8d0ba02cd5b124be45904a1d6aaacd",
+      "git_blob": "94dfda661d5a68f98fd28061bda3d001de73e72b",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/uint512.h"
+    },
+    {
+      "path": "src/undo.h",
+      "sha256": "ef7a715a647f2f0c9ae37242545f95647d8ac40f94b8c04d98a5bec20efba20d",
+      "git_blob": "6b009f98f2774dcbba35ae7f2b73956ef402b634",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/undo.h"
+    },
+    {
+      "path": "src/util.cpp",
+      "sha256": "4cb6ee0fcda309e956bb6695d64fe638f380b8aa89d39e2d0aa5bde3b9b88a99",
+      "git_blob": "65c97c77c2b7858a9b2e6d882fb59491789870f6",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/util.cpp"
+    },
+    {
+      "path": "src/util.h",
+      "sha256": "c24f6a6aeecbbf075bb8fa7aab1e2224eae70dc8b009f67dfa10104eb13c85f5",
+      "git_blob": "008150df60d8d4d6e82a181a52695394ac972eaa",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/util.h"
+    },
+    {
+      "path": "src/utilmoneystr.cpp",
+      "sha256": "fdaab2a011cf4bf119abadcc7973517249b4e32a9dc24bfa1134c01d462281ea",
+      "git_blob": "e241b0fb62502c9cfcab6f680a06f81acb3ff0b2",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/utilmoneystr.cpp"
+    },
+    {
+      "path": "src/utilmoneystr.h",
+      "sha256": "c9c10deb15f1de0b273082180c8b5aadffe2fb07bf2aefbec3c037303bf53dc3",
+      "git_blob": "485cf690e07be752a5d1557a2781674ba0ed8677",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/utilmoneystr.h"
+    },
+    {
+      "path": "src/utilstrencodings.cpp",
+      "sha256": "aef54c6a15cc4b7e505e1a62bc740756fac1dd1737c53efd8fd324e55730ecd7",
+      "git_blob": "679ecfd1cc076bdbee154978cb26e6ffc932991b",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/utilstrencodings.cpp"
+    },
+    {
+      "path": "src/utilstrencodings.h",
+      "sha256": "86d8c29e2ddb5270278c3dfd3ad9a3ddddfec1e768cd6f9b1cee490487ebfdda",
+      "git_blob": "46aaaced8c4f8e145408da5b9084cf82aa91729b",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/utilstrencodings.h"
+    },
+    {
+      "path": "src/utiltime.cpp",
+      "sha256": "d3cbfd96b17d763a5ae4fec19fdbdc48e2d359ecc323b1f4045cc71dd8bf88e4",
+      "git_blob": "512c0a68ff8e238755f65e726907db55e1a08843",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/utiltime.cpp"
+    },
+    {
+      "path": "src/utiltime.h",
+      "sha256": "3234d46a596ebc9602891943a22e3af279e833a0c92a21559883a50da7f007fc",
+      "git_blob": "b1447f7df3d5c503979a49cb917d7b202b400a2f",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/utiltime.h"
+    },
+    {
+      "path": "src/validationinterface.cpp",
+      "sha256": "7e260fd03bafcac55d580d670e1709a5faaada94a0b1197493ded34a22eb8c5e",
+      "git_blob": "e0b9d94b285a10fa3946266210150242c6fb29cb",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/validationinterface.cpp"
+    },
+    {
+      "path": "src/validationinterface.h",
+      "sha256": "fddfb4621995ec2e346ed752ff99af82abe8482c18ea8f30605802caa7f78bfc",
+      "git_blob": "0d1bbd48e9028688307e94a84509a538812f8b32",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/validationinterface.h"
+    },
+    {
+      "path": "src/version.h",
+      "sha256": "3556154ebbdc0d14ee66b0f680c34509e116fc1dd97d1870acdd296e76ee45d8",
+      "git_blob": "8f89fa83483c83c746eade16011e7b1b22ae6387",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/version.h"
+    },
+    {
+      "path": "src/wallet.cpp",
+      "sha256": "cc4ce114d43193d34e2b1dd7f59a0cf8247fb5a1a3e791c84b7a00c270ec6d8c",
+      "git_blob": "c04b1787c3f5c20c18d8ab2f9c3c45aa0c2460ae",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/wallet.cpp"
+    },
+    {
+      "path": "src/wallet.h",
+      "sha256": "a3330f3940bc1e0781eccb1598659ce08e96367784482fed039c96fc28078114",
+      "git_blob": "a390a29d8adbbb161da5df9e73c86cad2a125bb1",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/wallet.h"
+    },
+    {
+      "path": "src/wallet_ismine.cpp",
+      "sha256": "a82102b290e4977c7745d25d67ecd56d26edf5191a0ad10853b57cbd6c0af007",
+      "git_blob": "4aefea271f8a0b469fbe5f0b6df1a5a1412423ab",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/wallet_ismine.cpp"
+    },
+    {
+      "path": "src/wallet_ismine.h",
+      "sha256": "6643220e8e555d5314c322e911906504bf7ca276ed678e13d61ddea73d2c7ac8",
+      "git_blob": "32e7b2dce73369c563b6df43d200029e57295d38",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/wallet_ismine.h"
+    },
+    {
+      "path": "src/walletdb.cpp",
+      "sha256": "ca01bdb4cfcc92f63b128e289bbac64081c2c74eca193bd29f275d5dd61a5a00",
+      "git_blob": "da8ab082e68ca7cf55e132cec1364f723fb444c5",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/walletdb.cpp"
+    },
+    {
+      "path": "src/walletdb.h",
+      "sha256": "a8dd2aac55187bc6942c695e78891a474aff31a7b6e5eac22523ff4e4f8bec56",
+      "git_blob": "e9158883bec16943189b45d3994019dc736f6e94",
+      "url": "https://github.com/didarmetu/Fibercoin/blob/c0f4281a9bd3ab80400ba6671e91639f4cc71a69/src/walletdb.h"
+    }
+  ]
+}
