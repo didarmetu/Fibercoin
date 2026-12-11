@@ -22,17 +22,24 @@ public wallet. The optional-tools installer adds only new tooling/doc/CI files
 and deliberately neither rewrites nor validates the daemon. Existing dirty
 regtest/spork changes must not be accidentally staged with the tools.
 
-Validation: 31 tests passed with cryptography 50.0.0 on Linux. Mac/48.0.1 and
-Linux/macOS CI results remain pending. Native consensus source is outside this
-package; no full daemon rebuild is required. Independent storage-format and
-operational review remains necessary before broader release.
+Validation: 31 vault tests passed with cryptography 50.0.0 on Linux and with
+48.0.1/Python 3.15.2 on the user's Mac. The published d25346f Linux/48.0.1 CI job
+passed; macOS/50.0.0 was still queued when checked:
+https://github.com/didarmetu/Fibercoin/actions/runs/48806566441 .
+
+The next candidate adds a committed-source allowlist exporter and seven release
+boundary tests (38 tests total passed locally). Those additions still need Mac
+validation and a new CI run. No daemon rebuild is required. Independent
+storage-format, dependency and operational review remains necessary before
+broader release. A ZIP plus checksums is a candidate, not publisher authentication
+or approval to advertise production-grade key custody.
 
 ## Continuing TODO
 
 | Work | State |
 | --- | --- |
-| Optional encrypted offline vault, public export, backup/restore/rekey | Implemented; local tests passed; Mac and CI pending |
-| Clear no-consensus-change packaging boundary | Implemented; review before public distribution |
+| Optional encrypted offline vault, public export, backup/restore/rekey | 31 vault tests passed on Mac/Linux; macOS CI pending |
+| Committed-source tools-only exporter and packaging boundary | Implemented; seven new tests passed locally; Mac/new CI pending |
 | Native regtest PQ sporks | Mac checks previously passed; checkpoint/Linux CI remain pending unless separately completed |
 | Native wallet/GUI, remaining authorities and recovery | Separate experimental work |
 | Adversarial hardening and independent review | Open |

@@ -99,13 +99,20 @@ formats and migration remain separate research. Do not send coins to a key_id.
 31 tests passed on Linux with cryptography 50.0.0, including actual terminal
 prompts, no password echo, byte-exact recovery, authenticated metadata,
 passphrase changes, fixed KDF limits, bad JSON, unsafe paths, no overwrite,
-and operation with sockets/child-process creation blocked. Mac validation with
-your installed cryptography 48.0.1 and the independent CI workflow are pending.
-The 48.0.1 upstream API was checked for the seed serialization methods; that
-source inspection does not substitute for running its tests.
+and operation with sockets/child-process creation blocked. Those 31 vault tests
+also passed on the user's Mac with Python 3.15.2 and cryptography 48.0.1.
+Linux/48.0.1 CI for source commit d25346f passed; the macOS/50.0.0 job was still
+queued at the release-preparation check:
+https://github.com/didarmetu/Fibercoin/actions/runs/48806566441 .
+
+Seven additional release-builder tests pass locally, bringing this candidate
+to 38 development tests. The standalone runtime bundle includes the original
+31 vault tests; the seven builder tests stay in the development checkout. Its new packaging tests and documentation changes still require
+Mac validation and a subsequent CI run; an earlier CI pass does not validate
+later changes.
 
 A separate CI workflow tests this folder on Linux/48.0.1 and macOS/50.0.0 without
-building Fibercoin. It is enabled only once committed/pushed. The existing
+building Fibercoin. It is enabled on the published branch. The existing
 regtest workflow may also run on a branch push independently.
 
 A public no-consensus-change package must contain only these tools and their
@@ -113,3 +120,39 @@ reviewed dependencies/docs, not an experimental daemon from post-quantum.
 Installing optional tools does not certify the rest of the development branch
 as a consensus-unchanged release. Preserve the historical pq-v1.0.0 tag; this
 package assigns no new release tag and performs no public activation.
+
+## Build a tools-only release candidate (development checkout only)
+
+After reviewed changes are committed, export from an explicit commit:
+
+```bash
+mkdir -p /path/to/release-candidates
+python3 contrib/pq-tools/build_release.py --ref FULL_COMMIT_ID --out /path/to/release-candidates/Fibercoin-PQ-optional-tools-candidate.zip
+```
+
+The builder reads only committed Git objects for six allowlisted source files:
+the runtime, vault tests, README, requirements, release scope and repository
+COPYING. It adds MANIFEST.json with the full source commit and per-file hashes,
+and writes a ZIP plus SHA-256 sidecar. It never collects a directory, includes
+untracked key files, or reads dirty native experiments. The builder and CI
+workflow themselves are development tools and are not included in the runtime
+bundle. Read release-scope documentation before distributing any candidate.
+
+Local edits to allowlisted files are also excluded. Commit the intended tools
+and docs first; exporting an older commit deliberately exports its older text.
+Use new output names: existing ZIP/checksum files and symlinks are refused.
+For the same commit and same Python/zlib toolchain the output bytes are
+repeatable. Different compression library versions need not produce identical
+ZIP bytes; the per-file manifest supports independent source comparison.
+
+From the output directory, check transport integrity on macOS:
+
+```bash
+shasum -a 256 -c Fibercoin-PQ-optional-tools-candidate.zip.sha256
+```
+
+Checksums detect changed bytes; they do not authenticate the publisher. Compare
+the source commit/manifest through a separately trusted channel. Publication,
+release signing, dependency review and independent custody review remain open.
+No Git tag, GitHub Release, installation or network activation is performed by
+the builder. Do not publish the full post-quantum development tree as this bundle.
