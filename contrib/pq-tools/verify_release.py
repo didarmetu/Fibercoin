@@ -36,10 +36,14 @@ def verify(repo, archive, ref, expected_sha256=None):
         names=candidate.namelist()
         if len(names)!=len(set(names)) or set(names)!=set(trusted.namelist()):
             raise ValueError('Unexpected or duplicate archive entries')
-        for entry in candidate.infolist():
+        entries=candidate.infolist()
+        for entry in entries:
             mode=entry.external_attr>>16
             if entry.is_dir() or stat.S_IFMT(mode) not in (0,stat.S_IFREG) or entry.flag_bits&1 or entry.file_size>release.MAX_SOURCE_FILE:
                 raise ValueError('Unsafe archive entry')
+            if entry.compress_type not in (zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED):
+                raise ValueError('Unsupported archive compression')
+        for entry in entries:
             if candidate.read(entry.filename)!=trusted.read(entry.filename):
                 raise ValueError('Packaged content differs from trusted commit: '+entry.filename)
     return dict(verified=True,source_commit=commit,sha256=digest,

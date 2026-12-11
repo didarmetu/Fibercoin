@@ -140,7 +140,7 @@ def read_file(path):
         raw = source.read(MAX_FILE+1)
         if len(raw)>MAX_FILE: raise ValueError("Vault exceeds the file-size limit")
     try: doc = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs)
-    except (UnicodeError,json.JSONDecodeError): raise ValueError("Invalid vault JSON") from None
+    except (UnicodeError,json.JSONDecodeError,RecursionError): raise ValueError("Invalid vault JSON") from None
     validate(doc)
     return doc,raw
 
