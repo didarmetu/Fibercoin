@@ -1,0 +1,31 @@
+name: Optional offline PQ tools
+on:
+  push:
+    branches: [post-quantum]
+    paths: ['contrib/pq-tools/**', 'doc/pq-tools-release-scope.md', '.github/workflows/pq-tools.yml']
+  pull_request:
+    paths: ['contrib/pq-tools/**', 'doc/pq-tools-release-scope.md', '.github/workflows/pq-tools.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-vault:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            crypto: '48.0.1'
+          - os: macos-latest
+            crypto: '50.0.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'cryptography==${{ matrix.crypto }}'
+      - name: Test standalone vault; no daemon build or node access
+        run: python -m unittest discover -s contrib/pq-tools -p 'test_*.py' -v
