@@ -2,27 +2,6 @@ name: Experimental PQ regtest
 
 on:
   workflow_dispatch:
-  push:
-    branches: ['post-quantum', 'codex/pq-*']
-  pull_request:
-    paths:
-      - 'src/pq/**'
-      - 'src/script/interpreter.*'
-      - 'src/main.cpp'
-      - 'src/kernel.cpp'
-      - 'src/pow.cpp'
-      - 'src/primitives/block.cpp'
-      - 'src/rpcpq.cpp'
-      - 'src/rpcpqmn.cpp'
-      - 'src/masternode*'
-      - 'src/swifttx.*'
-      - 'src/test/pq_masternode_tests.cpp'
-      - 'src/rpcserver.cpp'
-      - 'src/test/pq_tests.cpp'
-      - 'src/Makefile*'
-      - 'contrib/pq-regtest/**'
-      - 'doc/post-quantum-roadmap.md'
-      - '.github/workflows/pq-regtest.yml'
 
 permissions:
   contents: read

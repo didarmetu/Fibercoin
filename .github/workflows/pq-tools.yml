@@ -1,11 +1,7 @@
 name: Optional offline PQ tools
 on:
-  push:
-    branches: [post-quantum]
-    paths: ['contrib/pq-tools/**', 'doc/pq-tools-release-scope.md', '.github/workflows/pq-tools.yml']
-  pull_request:
-    paths: ['contrib/pq-tools/**', 'doc/pq-tools-release-scope.md', '.github/workflows/pq-tools.yml']
   workflow_dispatch:
+
 permissions:
   contents: read
 jobs:
