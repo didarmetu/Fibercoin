@@ -373,8 +373,7 @@ CHostedMasternodeManager::GetStatus() const
 
 void CHostedMasternodeManager::Clear()
 {
-    LOCK(csOperations);
-    LOCK(cs);
+    LOCK2(csOperations, cs);
 
     LogPrintf(
         "CHostedMasternodeManager::Clear() - releasing %u hosted identities\n",
