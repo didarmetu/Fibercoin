@@ -30,7 +30,9 @@ void CMultiMasternodeConfig::add(
         CEntry(alias, privKey, txHash, outputIndex));
 }
 
-bool CMultiMasternodeConfig::read(std::string& errorMessage)
+bool CMultiMasternodeConfig::read(
+    std::string& errorMessage,
+    bool createIfMissing)
 {
     clear();
 
@@ -40,6 +42,11 @@ bool CMultiMasternodeConfig::read(std::string& errorMessage)
     boost::filesystem::ifstream streamConfig(pathConfig);
 
     if (!streamConfig.good()) {
+        if (!createIfMissing) {
+            errorMessage = "Cannot read multimaster.conf";
+            return false;
+        }
+
         FILE* configFile =
             fopen(pathConfig.string().c_str(), "a");
 
@@ -101,6 +108,12 @@ bool CMultiMasternodeConfig::read(std::string& errorMessage)
         }
 
         add(alias, privKey, txHash, outputIndex);
+    }
+
+    if (streamConfig.bad() ||
+        (streamConfig.fail() && !streamConfig.eof())) {
+        errorMessage = "Error reading multimaster.conf";
+        return false;
     }
 
     streamConfig.close();

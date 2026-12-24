@@ -62,6 +62,84 @@ void SendMoney(const CTxDestination& address, CAmount nValue, CWalletTx& wtxNew,
         throw JSONRPCError(RPC_WALLET_ERROR, "Error: The transaction was rejected! This might happen if some of the coins in your wallet were already spent, such as if you used a copy of wallet.dat and coins were spent in the copy but not marked as spent here.");
 }
 
+UniValue masternodereload(
+    const UniValue& params, bool fHelp)
+{
+    if (fHelp || params.size() != 0)
+        throw runtime_error(
+            "masternodereload\n"
+            "\nReload masternode.conf without restarting "
+            "the controller wallet.\n"
+            "Invalid configurations leave the current "
+            "configuration unchanged.\n"
+            "Existing collateral locks are preserved.\n"
+            "Use the existing start commands to activate "
+            "new masternodes.\n"
+            "\nExamples:\n" +
+            HelpExampleCli("masternodereload", "") +
+            HelpExampleRpc("masternodereload", ""));
+
+    EnsureMasternodeWalletAvailable();
+
+    std::string errorMessage;
+    size_t loaded = 0;
+
+    if (!masternodeConfig.Reload(errorMessage, loaded))
+        throw JSONRPCError(
+            RPC_MISC_ERROR, errorMessage);
+
+    UniValue result(UniValue::VOBJ);
+
+    result.push_back(Pair("success", true));
+    result.push_back(Pair(
+        "loaded", static_cast<uint64_t>(loaded)));
+    result.push_back(Pair("restart_required", false));
+
+    return result;
+}
+
+UniValue multimasterreload(
+    const UniValue& params, bool fHelp)
+{
+    if (fHelp || params.size() != 0)
+        throw runtime_error(
+            "multimasterreload\n"
+            "\nReload multimaster.conf without restarting.\n"
+            "Unchanged identities retain their runtime state.\n"
+            "Invalid configurations leave the running host unchanged.\n"
+            "New identities require valid controller registration.\n"
+            "\nExamples:\n" +
+            HelpExampleCli("multimasterreload", "") +
+            HelpExampleRpc("multimasterreload", ""));
+
+    if (!fMultiMaster)
+        throw JSONRPCError(
+            RPC_MISC_ERROR,
+            "MultiMaster mode is not enabled");
+
+    if (ShutdownRequested())
+        throw JSONRPCError(
+            RPC_MISC_ERROR,
+            "Node is shutting down");
+
+    std::string errorMessage;
+
+    if (!hostedMasternodes.ReloadFromDisk(errorMessage))
+        throw JSONRPCError(
+            RPC_MISC_ERROR,
+            errorMessage);
+
+    UniValue result(UniValue::VOBJ);
+
+    result.push_back(Pair("success", true));
+    result.push_back(Pair(
+        "loaded",
+        static_cast<uint64_t>(hostedMasternodes.Size())));
+    result.push_back(Pair("restart_required", false));
+
+    return result;
+}
+
 UniValue multimasterstatus(const UniValue& params, bool fHelp)
 {
     if (fHelp || params.size() != 0)
@@ -543,6 +621,9 @@ UniValue startmasternode (const UniValue& params, bool fHelp)
             HelpExampleCli("startmasternode", "\"alias\" \"0\" \"my_mn\"") + HelpExampleRpc("startmasternode", "\"alias\" \"0\" \"my_mn\""));
 
     EnsureMasternodeWalletAvailable();
+
+    // Prevent registration from racing with controller reload.
+    LOCK2(cs_main, pwalletMain->cs_wallet);
 
     bool fLock = (params[1].get_str() == "true" ? true : false);
 

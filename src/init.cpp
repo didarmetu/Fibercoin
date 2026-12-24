@@ -1610,10 +1610,6 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
         return InitError("-multimaster requires -disablewallet=1.");
     }
 
-    if (fMultiMaster && multiMasternodeConfig.getCount() == 0) {
-        return InitError("-multimaster requires at least one entry in multimaster.conf.");
-    }
-
     if ((fMasterNode || fMultiMaster || masternodeConfig.getCount() > 0) && fTxIndex == false) {
         return InitError("Enabling Masternode support requires turning on transaction indexing. "
                          "Please add txindex=1 to your configuration and start with -reindex");

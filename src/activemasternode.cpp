@@ -406,6 +406,10 @@ vector<COutput> CActiveMasternode::SelectCoinsMasternode()
         return filteredCoins;
     }
 
+    // Serialize collateral inspection with configuration reload
+    // and other wallet operations.
+    LOCK2(cs_main, pwalletMain->cs_wallet);
+
     // Temporary unlock MN coins from masternode.conf
     if (GetBoolArg("-mnconflock", true)) {
         uint256 mnTxHash;

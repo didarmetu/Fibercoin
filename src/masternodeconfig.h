@@ -6,6 +6,8 @@
 #ifndef SRC_MASTERNODECONFIG_H_
 #define SRC_MASTERNODECONFIG_H_
 
+#include "sync.h"
+
 #include <string>
 #include <vector>
 
@@ -98,16 +100,20 @@ public:
 
     void clear();
     bool read(std::string& strErr);
+    bool Reload(std::string& strErr, size_t& loaded);
     void add(std::string alias, std::string ip, std::string privKey, std::string txHash, std::string outputIndex);
 
-    std::vector<CMasternodeEntry>& getEntries()
+    std::vector<CMasternodeEntry> getEntries() const
     {
+        LOCK(csConfig);
         return entries;
     }
 
     int getCount()
     {
-        int c = -1;
+        LOCK(csConfig);
+
+        int c = 0;
         BOOST_FOREACH (CMasternodeEntry e, entries) {
             if (e.getAlias() != "") c++;
         }
@@ -115,7 +121,14 @@ public:
     }
 
 private:
+    mutable CCriticalSection csConfig;
+
     std::vector<CMasternodeEntry> entries;
+
+    bool ReadEntries(
+        std::vector<CMasternodeEntry>& candidate,
+        std::string& strErr,
+        bool createIfMissing);
 };
 
 

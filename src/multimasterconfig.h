@@ -58,7 +58,7 @@ public:
     };
 
     void clear();
-    bool read(std::string& errorMessage);
+    bool read(std::string& errorMessage, bool createIfMissing = true);
 
     void add(
         const std::string& alias,

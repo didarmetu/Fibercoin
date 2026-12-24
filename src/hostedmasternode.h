@@ -59,14 +59,22 @@ struct CHostedMasternodeStatus
     int64_t hostLastPing;
 };
 
+class CMultiMasternodeConfig;
+
 class CHostedMasternodeManager
 {
 private:
     mutable CCriticalSection cs;
+    CCriticalSection csOperations;
+
+    bool ApplyConfig(
+        const CMultiMasternodeConfig& config,
+        std::string& errorMessage);
     std::vector<std::shared_ptr<CHostedMasternode> > nodes;
 
 public:
     bool LoadFromConfig(std::string& errorMessage);
+    bool ReloadFromDisk(std::string& errorMessage);
     void ManageStatus();
     void Clear();
 

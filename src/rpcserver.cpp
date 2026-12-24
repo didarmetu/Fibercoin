@@ -353,6 +353,8 @@ static const CRPCCommand vRPCCommands[] =
         {"hidden", "listmasternodeconf", &listmasternodeconf, true, true, false},
         {"legacy single-masternode", "getmasternodestatus", &getmasternodestatus, true, true, false},
         {"multimaster host", "multimasterstatus", &multimasterstatus, true, true, false},
+        {"multimaster host", "multimasterreload", &multimasterreload, false, true, false},
+        {"fibercoin", "masternodereload", &masternodereload, false, true, true},
         {"hidden", "getmasternodewinners", &getmasternodewinners, true, true, false},
         {"hidden", "getmasternodescores", &getmasternodescores, true, true, false},
         {"fibercoin", "mnbudget", &mnbudget, true, true, false},

@@ -165,17 +165,38 @@ bool CHostedMasternode::SendPing(std::string& errorMessage)
 
 bool CHostedMasternodeManager::LoadFromConfig(std::string& errorMessage)
 {
+    LOCK(csOperations);
+    return ApplyConfig(multiMasternodeConfig, errorMessage);
+}
+
+bool CHostedMasternodeManager::ReloadFromDisk(
+    std::string& errorMessage)
+{
+    LOCK(csOperations);
+
+    CMultiMasternodeConfig candidate;
+
+    if (!candidate.read(errorMessage, false))
+        return false;
+
+    return ApplyConfig(candidate, errorMessage);
+}
+
+bool CHostedMasternodeManager::ApplyConfig(
+    const CMultiMasternodeConfig& config,
+    std::string& errorMessage)
+{
     std::vector<std::shared_ptr<CHostedMasternode> > loadedNodes;
 
     std::set<std::string> aliases;
     std::set<COutPoint> vins;
     std::set<CPubKey> hotKeys;
 
-    std::vector<CMultiMasternodeConfig::CEntry>& entries =
-        multiMasternodeConfig.getEntries();
+    const std::vector<CMultiMasternodeConfig::CEntry>& entries =
+        config.getEntries();
 
     BOOST_FOREACH (
-        CMultiMasternodeConfig::CEntry& entry,
+        const CMultiMasternodeConfig::CEntry& entry,
         entries) {
 
         if (entry.getAlias().empty()) {
@@ -224,6 +245,20 @@ bool CHostedMasternodeManager::LoadFromConfig(std::string& errorMessage)
 
     {
         LOCK(cs);
+
+        // Preserve runtime state for unchanged identities.
+        for (auto& candidate : loadedNodes) {
+            for (const auto& existing : nodes) {
+                if (candidate->alias == existing->alias &&
+                    candidate->vin.prevout == existing->vin.prevout &&
+                    candidate->pubKeyMasternode ==
+                        existing->pubKeyMasternode) {
+                    candidate = existing;
+                    break;
+                }
+            }
+        }
+
         nodes.swap(loadedNodes);
     }
 
@@ -236,6 +271,7 @@ bool CHostedMasternodeManager::LoadFromConfig(std::string& errorMessage)
 
 void CHostedMasternodeManager::ManageStatus()
 {
+    LOCK(csOperations);
     std::vector<std::shared_ptr<CHostedMasternode> > activeNodes;
 
     {
@@ -337,6 +373,7 @@ CHostedMasternodeManager::GetStatus() const
 
 void CHostedMasternodeManager::Clear()
 {
+    LOCK(csOperations);
     LOCK(cs);
 
     LogPrintf(

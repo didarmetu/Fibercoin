@@ -150,7 +150,7 @@ jobs:
                 g++ --version
               } > diagnostics/ubuntu-18.04-environment.txt
 
-              PACKAGE="Fibercoin-2.0.2.6-Ubuntu-18.04-x86_64"
+              PACKAGE="Fibercoin-2.0.2.7-Ubuntu-18.04-x86_64"
 
               rm -rf "$PACKAGE"
               mkdir -p "$PACKAGE/bin"
@@ -232,12 +232,12 @@ jobs:
               test_command \
                 "$PACKAGE/bin/fibercoind" \
                 "--version" \
-                "2.0.2.6"
+                "2.0.2.7"
 
               test_command \
                 "$PACKAGE/bin/fibercoin-cli" \
                 "--version" \
-                "2.0.2.6"
+                "2.0.2.7"
 
               test_command \
                 "$PACKAGE/bin/fibercoin-tx" \
@@ -248,7 +248,7 @@ jobs:
               test_command \
                 "$PACKAGE/fibercoin-qt" \
                 "--version" \
-                "2.0.2.6"
+                "2.0.2.7"
 
               ARCHIVE="$PACKAGE.tar.gz"
 
@@ -271,7 +271,7 @@ jobs:
         with:
           name: fibercoin-Ubuntu-18.04-x86_64
           path: |
-            Fibercoin-2.0.2.6-Ubuntu-18.04-x86_64.tar.gz
-            Fibercoin-2.0.2.6-Ubuntu-18.04-x86_64.tar.gz.sha256
-            Fibercoin-2.0.2.6-Ubuntu-18.04-x86_64/runtime-libraries.txt
+            Fibercoin-2.0.2.7-Ubuntu-18.04-x86_64.tar.gz
+            Fibercoin-2.0.2.7-Ubuntu-18.04-x86_64.tar.gz.sha256
+            Fibercoin-2.0.2.7-Ubuntu-18.04-x86_64/runtime-libraries.txt
           if-no-files-found: error

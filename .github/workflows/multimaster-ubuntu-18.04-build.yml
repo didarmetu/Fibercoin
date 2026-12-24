@@ -168,7 +168,7 @@ jobs:
               echo "MultiMaster command-line options verified."
               echo "multimasterstatus RPC registration verified."
 
-              PACKAGE="Fibercoin-MultiMaster-2.0.2.6-Ubuntu-18.04-x86_64"
+              PACKAGE="Fibercoin-MultiMaster-2.0.2.7-Ubuntu-18.04-x86_64"
 
               rm -rf "$PACKAGE"
               mkdir -p "$PACKAGE/bin"
@@ -311,12 +311,12 @@ jobs:
               test_command \
                 "$PACKAGE/bin/fibercoind" \
                 "--version" \
-                "2.0.2.6"
+                "2.0.2.7"
 
               test_command \
                 "$PACKAGE/bin/fibercoin-cli" \
                 "--version" \
-                "2.0.2.6"
+                "2.0.2.7"
 
               ARCHIVE="$PACKAGE.tar.gz"
 
@@ -339,7 +339,7 @@ jobs:
         with:
           name: fibercoin-multimaster-Ubuntu-18.04-x86_64
           path: |
-            Fibercoin-MultiMaster-2.0.2.6-Ubuntu-18.04-x86_64.tar.gz
-            Fibercoin-MultiMaster-2.0.2.6-Ubuntu-18.04-x86_64.tar.gz.sha256
-            Fibercoin-MultiMaster-2.0.2.6-Ubuntu-18.04-x86_64/runtime-libraries.txt
+            Fibercoin-MultiMaster-2.0.2.7-Ubuntu-18.04-x86_64.tar.gz
+            Fibercoin-MultiMaster-2.0.2.7-Ubuntu-18.04-x86_64.tar.gz.sha256
+            Fibercoin-MultiMaster-2.0.2.7-Ubuntu-18.04-x86_64/runtime-libraries.txt
           if-no-files-found: error
