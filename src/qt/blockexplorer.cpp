@@ -206,7 +206,11 @@ std::string BlockToString(CBlockIndex* pBlock)
         return "";
 
     CBlock block;
-    ReadBlockFromDisk(block, pBlock);
+    if (!ReadBlockFromDisk(block, pBlock)) {
+        AbortBlockchainIntegrity(
+            "Blockchain storage integrity failure in block explorer");
+        return _("Block unavailable: blockchain storage integrity failure");
+    }
 
     CAmount Fees = 0;
     CAmount OutVolume = 0;

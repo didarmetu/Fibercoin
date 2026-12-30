@@ -377,7 +377,10 @@ UniValue gettxoutsetinfo(const UniValue& params, bool fHelp)
     UniValue ret(UniValue::VOBJ);
 
     CCoinsStats stats;
-    FlushStateToDisk();
+    if (!FlushStateToDisk())
+        throw JSONRPCError(
+            RPC_MISC_ERROR,
+            "Blockchain database flush failed; recovery required");
     if (pcoinsTip->GetStats(stats)) {
         ret.push_back(Pair("height", (int64_t)stats.nHeight));
         ret.push_back(Pair("bestblock", stats.hashBlock.GetHex()));

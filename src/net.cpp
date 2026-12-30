@@ -1972,7 +1972,9 @@ bool CAddrDB::Write(const CAddrMan& addr)
     } catch (std::exception& e) {
         return error("%s : Serialize or I/O error - %s", __func__, e.what());
     }
-    FileCommit(fileout.Get());
+    if (!FileCommit(fileout.Get()))
+        return error("%s: File synchronization failed", __func__);
+
     fileout.fclose();
 
     return true;
@@ -2219,7 +2221,9 @@ bool CBanDB::Write(const banmap_t& banSet)
     catch (const std::exception& e) {
         return error("%s: Serialize or I/O error - %s", __func__, e.what());
     }
-    FileCommit(fileout.Get());
+    if (!FileCommit(fileout.Get()))
+        return error("%s: File synchronization failed", __func__);
+
     fileout.fclose();
 
     // replace existing banlist.dat, if any, with new banlist.dat.XXXX

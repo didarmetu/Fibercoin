@@ -123,6 +123,13 @@ struct BlockHasher {
 
 extern CScript COINBASE_FLAGS;
 extern CCriticalSection cs_main;
+
+/** True after a fatal local blockchain storage integrity failure. */
+bool BlockchainIntegrityFailed();
+
+/** Latch an integrity failure and request controlled shutdown. */
+bool AbortBlockchainIntegrity(const std::string& message);
+
 extern CTxMemPool mempool;
 typedef boost::unordered_map<uint256, CBlockIndex*, BlockHasher> BlockMap;
 extern BlockMap mapBlockIndex;
@@ -247,7 +254,7 @@ bool GetNodeStateStats(NodeId nodeid, CNodeStateStats& stats);
 /** Increase a node's misbehavior score. */
 void Misbehaving(NodeId nodeid, int howmuch);
 /** Flush all state, indexes and buffers to disk. */
-void FlushStateToDisk();
+bool FlushStateToDisk();
 
 
 /** (try to) add transaction to memory pool **/

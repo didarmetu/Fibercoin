@@ -215,11 +215,19 @@ void PrepareShutdown()
 
     {
         LOCK(cs_main);
-        if (pcoinsTip != NULL) {
-            FlushStateToDisk();
-
-            //record that client took the proper shutdown procedure
-            pblocktree->WriteFlag("shutdown", true);
+        if (pcoinsTip != NULL && pblocktree != NULL) {
+            try {
+                if (!BlockchainIntegrityFailed() &&
+                    FlushStateToDisk() &&
+                    !BlockchainIntegrityFailed()) {
+                    if (!pblocktree->WriteFlag("shutdown", true))
+                        LogPrintf("Failed to persist clean shutdown flag\n");
+                } else {
+                    LogPrintf("Blockchain shutdown not marked clean: recovery required\n");
+                }
+            } catch (const std::exception& e) {
+                LogPrintf("Blockchain shutdown persistence failed: %s\n", e.what());
+            }
         }
         delete pcoinsTip;
         pcoinsTip = NULL;
@@ -323,8 +331,7 @@ std::string HelpMessage(HelpMessageMode mode)
     strUsage += HelpMessageOpt("-alertnotify=<cmd>", _("Execute command when a relevant alert is received or we see a really long fork (%s in cmd is replaced by message)"));
     strUsage += HelpMessageOpt("-alerts", strprintf(_("Receive and display P2P network alerts (default: %u)"), DEFAULT_ALERTS));
     strUsage += HelpMessageOpt("-blocknotify=<cmd>", _("Execute command when the best block changes (%s in cmd is replaced by block hash)"));
-    strUsage += HelpMessageOpt("-checkblocks=<n>", strprintf(_("How many blocks to check at startup (default: %u, 0 = all)"), 500));
-    strUsage += HelpMessageOpt("-checklevel=<n>", strprintf(_("How thorough the block verification of -checkblocks is (0-4, default: %u)"), 3));
+    strUsage += HelpMessageOpt("-checkblocks=<n>", strprintf(_("How many blocks to check at startup (default: %u, 0 = all)"), 100));
     strUsage += HelpMessageOpt("-conf=<file>", strprintf(_("Specify configuration file (default: %s)"), "fibercoin.conf"));
     if (mode == HMM_BITCOIND) {
 #if !defined(WIN32)
@@ -1497,7 +1504,8 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
             uiInterface.InitMessage(_("Rescanning..."));
             LogPrintf("Rescanning last %i blocks (from block %i)...\n", chainActive.Height() - pindexRescan->nHeight, pindexRescan->nHeight);
             nStart = GetTimeMillis();
-            pwalletMain->ScanForWalletTransactions(pindexRescan, true);
+            if (pwalletMain->ScanForWalletTransactions(pindexRescan, true) < 0)
+                return InitError(_("Wallet rescan failed: blockchain recovery required."));
             LogPrintf(" rescan      %15dms\n", GetTimeMillis() - nStart);
             pwalletMain->SetBestChain(chainActive.GetLocator());
             nWalletDBUpdated++;

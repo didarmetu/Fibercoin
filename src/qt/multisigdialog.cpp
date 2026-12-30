@@ -184,7 +184,10 @@ void MultisigDialog::on_importAddressButton_clicked(){
     addMultisig(stoi(vRedeem[0]), keys);
 
     // rescan to find txs associated with imported address
-    pwalletMain->ScanForWalletTransactions(chainActive.Genesis(), true);
+    if (pwalletMain->ScanForWalletTransactions(chainActive.Genesis(), true) < 0) {
+        LogPrintf("Multisig wallet rescan failed; blockchain recovery required.\n");
+        return;
+    }
     pwalletMain->ReacceptWalletTransactions();
 }
 

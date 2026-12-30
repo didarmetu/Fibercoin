@@ -9,6 +9,9 @@
 
 #include "main.h"
 
+#include <atomic>
+#include <cerrno>
+
 #include "addrman.h"
 #include "alert.h"
 #include "chainparams.h"
@@ -2055,27 +2058,84 @@ bool DisconnectBlock(CBlock& block, CValidationState& state, CBlockIndex* pindex
     }
 }
 
-void static FlushBlockFile(bool fFinalize = false)
+// Flush existing blockchain files without creating replacements
+// for missing files referenced by the block index.
+FILE* OpenDiskFile(
+    const CDiskBlockPos& pos,
+    const char* prefix,
+    bool fReadOnly,
+    bool fCreate = true);
+
+static bool FlushBlockFileData(
+    const CDiskBlockPos& pos,
+    const char* prefix,
+    unsigned int expectedSize,
+    bool finalize)
+{
+    if (expectedSize == 0)
+        return true;
+
+    FILE* file = OpenDiskFile(pos, prefix, false, false);
+
+    if (!file)
+        return AbortBlockchainIntegrity(strprintf(
+            "Cannot open required blockchain file: %s%05u.dat",
+            prefix, pos.nFile));
+
+    bool ok = true;
+
+    // Never extend a truncated blockchain file during finalization.
+    if (fseek(file, 0, SEEK_END) != 0) {
+        ok = false;
+    } else {
+        long actualSize = ftell(file);
+        if (actualSize < 0 ||
+            static_cast<uint64_t>(actualSize) < expectedSize)
+            ok = false;
+    }
+
+    if (ok && finalize)
+        ok = TruncateFile(file, expectedSize);
+
+    if (ok)
+        ok = FileCommit(file);
+
+    if (fclose(file) != 0)
+        ok = false;
+
+    if (!ok)
+        return AbortBlockchainIntegrity(strprintf(
+            "Blockchain file persistence failure: %s%05u.dat",
+            prefix, pos.nFile));
+
+    return true;
+}
+
+bool static FlushBlockFile(bool fFinalize = false)
 {
     LOCK(cs_LastBlockFile);
 
+    if (BlockchainIntegrityFailed())
+        return false;
+
+    if (nLastBlockFile < 0 ||
+        static_cast<size_t>(nLastBlockFile) >= vinfoBlockFile.size())
+        return AbortBlockchainIntegrity(
+            "Invalid blockchain file metadata during flush");
+
     CDiskBlockPos posOld(nLastBlockFile, 0);
 
-    FILE* fileOld = OpenBlockFile(posOld);
-    if (fileOld) {
-        if (fFinalize)
-            TruncateFile(fileOld, vinfoBlockFile[nLastBlockFile].nSize);
-        FileCommit(fileOld);
-        fclose(fileOld);
-    }
+    const CBlockFileInfo& info = vinfoBlockFile[nLastBlockFile];
 
-    fileOld = OpenUndoFile(posOld);
-    if (fileOld) {
-        if (fFinalize)
-            TruncateFile(fileOld, vinfoBlockFile[nLastBlockFile].nUndoSize);
-        FileCommit(fileOld);
-        fclose(fileOld);
-    }
+    if (!FlushBlockFileData(
+            posOld, "blk", info.nSize, fFinalize))
+        return false;
+
+    if (!FlushBlockFileData(
+            posOld, "rev", info.nUndoSize, fFinalize))
+        return false;
+
+    return true;
 }
 
 bool FindUndoPos(CValidationState& state, int nFile, CDiskBlockPos& pos, unsigned int nAddSize);
@@ -2328,6 +2388,11 @@ enum FlushStateMode {
 bool static FlushStateToDisk(CValidationState& state, FlushStateMode mode)
 {
     LOCK(cs_main);
+
+    if (BlockchainIntegrityFailed())
+        return state.Error(
+            "Blockchain integrity failure; recovery required");
+
     static int64_t nLastWrite = 0;
     try {
         if ((mode == FLUSH_STATE_ALWAYS) ||
@@ -2341,29 +2406,85 @@ bool static FlushStateToDisk(CValidationState& state, FlushStateMode mode)
             if (!CheckDiskSpace(100 * 2 * 2 * pcoinsTip->GetCacheSize()))
                 return state.Error("out of disk space");
             // First make sure all block and undo data is flushed to disk.
-            FlushBlockFile();
+            if (!FlushBlockFile())
+                return state.Error(
+                    "Blockchain file flush failed");
+            // Synchronize older dirty block and undo files
+            // before persisting their database metadata.
+            {
+                LOCK(cs_LastBlockFile);
+
+                for (set<int>::const_iterator it = setDirtyFileInfo.begin();
+                     it != setDirtyFileInfo.end(); ++it) {
+                    const int nFile = *it;
+
+                    if (nFile == nLastBlockFile)
+                        continue;
+
+                    if (nFile < 0 ||
+                        static_cast<size_t>(nFile) >= vinfoBlockFile.size()) {
+                        AbortBlockchainIntegrity(
+                            "Invalid dirty blockchain file metadata");
+                        return state.Error(
+                            "Invalid blockchain file metadata");
+                    }
+
+                    const CBlockFileInfo& info = vinfoBlockFile[nFile];
+                    CDiskBlockPos pos(nFile, 0);
+
+                    if (!FlushBlockFileData(
+                            pos, "blk", info.nSize, false) ||
+                        !FlushBlockFileData(
+                            pos, "rev", info.nUndoSize, false)) {
+                        return state.Error(
+                            "Dirty blockchain file synchronization failed");
+                    }
+                }
+            }
+
             // Then update all block file information (which may refer to block and undo files).
             bool fileschanged = false;
             for (set<int>::iterator it = setDirtyFileInfo.begin(); it != setDirtyFileInfo.end();) {
                 if (!pblocktree->WriteBlockFileInfo(*it, vinfoBlockFile[*it])) {
-                    return state.Abort("Failed to write to block index");
+                    {
+                    AbortBlockchainIntegrity(
+                        "Failed to write to block index");
+                    return state.Error("Block index write failed");
+                }
                 }
                 fileschanged = true;
                 setDirtyFileInfo.erase(it++);
             }
             if (fileschanged && !pblocktree->WriteLastBlockFile(nLastBlockFile)) {
-                return state.Abort("Failed to write to block index");
+                {
+                    AbortBlockchainIntegrity(
+                        "Failed to write to block index");
+                    return state.Error("Block index write failed");
+                }
             }
             for (set<CBlockIndex*>::iterator it = setDirtyBlockIndex.begin(); it != setDirtyBlockIndex.end();) {
                 if (!pblocktree->WriteBlockIndex(CDiskBlockIndex(*it))) {
-                    return state.Abort("Failed to write to block index");
+                    {
+                    AbortBlockchainIntegrity(
+                        "Failed to write to block index");
+                    return state.Error("Block index write failed");
+                }
                 }
                 setDirtyBlockIndex.erase(it++);
             }
-            pblocktree->Sync();
+            if (!pblocktree->Sync()) {
+                AbortBlockchainIntegrity(
+                    "Failed to synchronize block index database");
+                return state.Error(
+                    "Block index synchronization failed");
+            }
             // Finally flush the chainstate (which may refer to block index entries).
-            if (!pcoinsTip->Flush())
-                return state.Abort("Failed to write to coin database");
+            if (!pcoinsTip->Flush()) {
+                AbortBlockchainIntegrity(
+                    "Failed to flush chainstate database");
+                return state.Error(
+                    "Chainstate database flush failed");
+            }
             // Update best block in wallet (so we can detect restored wallets).
             if (mode != FLUSH_STATE_IF_NEEDED) {
                 g_signals.SetBestChain(chainActive.GetLocator());
@@ -2371,15 +2492,17 @@ bool static FlushStateToDisk(CValidationState& state, FlushStateMode mode)
             nLastWrite = GetTimeMicros();
         }
     } catch (const std::runtime_error& e) {
-        return state.Abort(std::string("System error while flushing: ") + e.what());
+        AbortBlockchainIntegrity(
+            std::string("System error while flushing: ") + e.what());
+        return state.Error("Blockchain persistence failure");
     }
     return true;
 }
 
-void FlushStateToDisk()
+bool FlushStateToDisk()
 {
     CValidationState state;
-    FlushStateToDisk(state, FLUSH_STATE_ALWAYS);
+    return FlushStateToDisk(state, FLUSH_STATE_ALWAYS);
 }
 
 /** Update chainActive and related internal data structures. */
@@ -3031,7 +3154,9 @@ bool FindBlockPos(CValidationState& state, CDiskBlockPos& pos, unsigned int nAdd
     if (!fKnown) {
         while (vinfoBlockFile[nFile].nSize + nAddSize >= MAX_BLOCKFILE_SIZE) {
             LogPrintf("Leaving block file %i: %s\n", nFile, vinfoBlockFile[nFile].ToString());
-            FlushBlockFile(true);
+            if (!FlushBlockFile(true))
+                return state.Error(
+                    "Blockchain file finalization failed");
             nFile++;
             if (vinfoBlockFile.size() <= nFile) {
                 vinfoBlockFile.resize(nFile + 1);
@@ -3498,7 +3623,18 @@ bool AcceptBlock(CBlock& block, CValidationState& state, CBlockIndex** ppindex, 
             // while that block is not on the main chain
             while (!chainActive.Contains(last) && pindexPrev != NULL) {
                 CBlock bl;
-                ReadBlockFromDisk(bl, last);
+                // A failed local block read is a system error,
+                // not evidence of an invalid incoming network block.
+                if (!ReadBlockFromDisk(bl, last)) {
+                    AbortBlockchainIntegrity(strprintf(
+                        "Blockchain storage integrity failure during fork validation: "
+                        "height=%d hash=%s file=%d position=%u",
+                        last->nHeight,
+                        last->GetBlockHash().ToString(),
+                        last->nFile,
+                        last->nDataPos));
+                    return state.Error("Blockchain storage integrity failure");
+                }
 
                 // loop through every spent input from said block
                 for (CTransaction t : bl.vtx) {
@@ -3700,6 +3836,23 @@ bool TestBlockValidity(CValidationState& state, const CBlock& block, CBlockIndex
 }
 
 
+// Process-wide, fail-closed blockchain integrity state.
+static std::atomic<bool> g_blockchainIntegrityFailed(false);
+
+bool BlockchainIntegrityFailed()
+{
+    return g_blockchainIntegrityFailed.load();
+}
+
+bool AbortBlockchainIntegrity(const std::string& message)
+{
+    if (!g_blockchainIntegrityFailed.exchange(true))
+        return AbortNode(message);
+
+    StartShutdown();
+    return false;
+}
+
 bool AbortNode(const std::string& strMessage, const std::string& userMessage)
 {
     strMiscWarning = strMessage;
@@ -3722,15 +3875,33 @@ bool CheckDiskSpace(uint64_t nAdditionalBytes)
     return true;
 }
 
-FILE* OpenDiskFile(const CDiskBlockPos& pos, const char* prefix, bool fReadOnly)
+FILE* OpenDiskFile(
+    const CDiskBlockPos& pos,
+    const char* prefix,
+    bool fReadOnly,
+    bool fCreate)
 {
     if (pos.IsNull())
         return NULL;
     boost::filesystem::path path = GetBlockPosFilename(pos, prefix);
-    boost::filesystem::create_directories(path.parent_path());
-    FILE* file = fopen(path.string().c_str(), "rb+");
-    if (!file && !fReadOnly)
-        file = fopen(path.string().c_str(), "wb+");
+    if (!fReadOnly && fCreate)
+        boost::filesystem::create_directories(path.parent_path());
+
+    FILE* file = fopen(
+        path.string().c_str(),
+        fReadOnly ? "rb" : "rb+");
+
+    // Append mode creates a missing file without truncating
+    // an existing file. Reopen in update mode before writing.
+    if (!file && !fReadOnly && fCreate && errno == ENOENT) {
+        FILE* created = fopen(path.string().c_str(), "ab");
+        if (created) {
+            if (fclose(created) != 0)
+                return NULL;
+
+            file = fopen(path.string().c_str(), "rb+");
+        }
+    }
     if (!file) {
         LogPrintf("Unable to open file %s\n", path.string());
         return NULL;
@@ -3875,7 +4046,10 @@ bool static LoadBlockIndexDB(string& strError)
     LogPrintf("LoadBlockIndexDB(): transaction index %s\n", fTxIndex ? "enabled" : "disabled");
 
     // If this is written true before the next client init, then we know the shutdown process failed
-    pblocktree->WriteFlag("shutdown", false);
+    if (!pblocktree->WriteFlag("shutdown", false)) {
+        strError = "Failed to persist blockchain startup state";
+        return false;
+    }
 
     // Load pointer to end of best chain
     BlockMap::iterator it = mapBlockIndex.find(pcoinsTip->GetBestBlock());
@@ -4470,8 +4644,23 @@ void static ProcessGetData(CNode* pfrom)
                 if (send && (mi->second->nStatus & BLOCK_HAVE_DATA)) {
                     // Send block from disk
                     CBlock block;
-                    if (!ReadBlockFromDisk(block, (*mi).second))
-                        assert(!"cannot load block from disk");
+                    // A local storage failure must never result in
+                    // transmission of invalid block data or a fatal assertion.
+                    if (!ReadBlockFromDisk(block, (*mi).second)) {
+                        CBlockIndex* pindex = mi->second;
+
+                        AbortBlockchainIntegrity(strprintf(
+                            "Blockchain storage integrity failure in ProcessGetData: "
+                            "height=%d hash=%s file=%d position=%u. "
+                            "Controlled shutdown requested; inspect blockchain storage.",
+                            pindex->nHeight,
+                            pindex->GetBlockHash().ToString(),
+                            pindex->nFile,
+                            pindex->nDataPos));
+
+                        vNotFound.push_back(inv);
+                        break;
+                    }
                     if (inv.type == MSG_BLOCK)
                         pfrom->PushMessage("block", block);
                     else // MSG_FILTERED_BLOCK)

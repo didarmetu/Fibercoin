@@ -1015,13 +1015,25 @@ int CWallet::ScanForWalletTransactions(CBlockIndex* pindexStart, bool fUpdate)
                 ShowProgress(_("Rescanning..."), std::max(1, std::min(99, (int)((Checkpoints::GuessVerificationProgress(pindex, false) - dProgressStart) / (dProgressTip - dProgressStart) * 100))));
 
             CBlock block;
-            ReadBlockFromDisk(block, pindex);
+            if (BlockchainIntegrityFailed())
+                return -1;
+
+            if (!ReadBlockFromDisk(block, pindex)) {
+                AbortBlockchainIntegrity(strprintf(
+                    "Blockchain storage integrity failure during wallet rescan: "
+                    "height=%d hash=%s file=%d position=%u",
+                    pindex->nHeight,
+                    pindex->GetBlockHash().ToString(),
+                    pindex->nFile,
+                    pindex->nDataPos));
+                return -1;
+            }
             BOOST_FOREACH (CTransaction& tx, block.vtx) {
                 if (AddToWalletIfInvolvingMe(tx, &block, fUpdate))
                     ret++;
             }
             pindex = chainActive.Next(pindex);
-            if (GetTime() >= nNow + 60) {
+            if (pindex && GetTime() >= nNow + 60) {
                 nNow = GetTime();
                 LogPrintf("Still rescanning. At block %d. Progress=%f\n", pindex->nHeight, Checkpoints::GuessVerificationProgress(pindex));
             }
@@ -1060,6 +1072,9 @@ bool CWalletTx::InMempool() const
 
 void CWalletTx::RelayWalletTransaction(std::string strCommand)
 {
+    if (BlockchainIntegrityFailed())
+        return;
+
     if (!IsCoinBase()) {
         if (GetDepthInMainChain() == 0) {
             uint256 hash = GetHash();
@@ -1629,6 +1644,11 @@ bool CWallet::CreateTransaction(const vector<pair<CScript, CAmount> >& vecSend,
 
     {
         LOCK2(cs_main, cs_wallet);
+
+        if (BlockchainIntegrityFailed()) {
+            strFailReason = _("Blockchain storage integrity failure; recovery required");
+            return false;
+        }
         {
             nFeeRet = 0;
             if (nFeePay > 0) nFeeRet = nFeePay;
@@ -1814,6 +1834,9 @@ bool CWallet::CreateTransaction(CScript scriptPubKey, const CAmount& nValue, CWa
 // ppcoin: create coin stake transaction
 bool CWallet::CreateCoinStake(const CKeyStore& keystore, unsigned int nBits, int64_t nSearchInterval, CMutableTransaction& txNew, unsigned int& nTxNewTime)
 {
+    if (BlockchainIntegrityFailed())
+        return false;
+
     // The following split & combine thresholds are important to security
     // Should not be adjusted if you don't understand the consequences
     //int64_t nCombineThreshold = 0;
@@ -1999,6 +2022,12 @@ bool CWallet::CommitTransaction(CWalletTx& wtxNew, CReserveKey& reservekey, std:
 {
     {
         LOCK2(cs_main, cs_wallet);
+
+        if (BlockchainIntegrityFailed()) {
+            LogPrintf("CommitTransaction blocked: blockchain integrity failure\n");
+            return false;
+        }
+
         LogPrintf("CommitTransaction:\n%s", wtxNew.ToString());
         {
             // This is only to keep the database open to defeat the auto-flush for the

@@ -722,12 +722,22 @@ UniValue sendrawtransaction(const UniValue& params, bool fHelp)
     if (params.size() > 2)
         fSwiftTX = params[2].get_bool();
 
+    if (BlockchainIntegrityFailed())
+        throw JSONRPCError(
+            RPC_MISC_ERROR,
+            "Blockchain storage integrity failure; recovery required");
+
     CCoinsViewCache& view = *pcoinsTip;
     const CCoins* existingCoins = view.AccessCoins(hashTx);
     bool fHaveMempool = mempool.exists(hashTx);
     bool fHaveChain = existingCoins && existingCoins->nHeight < 1000000000;
     if (!fHaveMempool && !fHaveChain) {
         // push to local node and sync with wallets
+        if (BlockchainIntegrityFailed())
+            throw JSONRPCError(
+                RPC_MISC_ERROR,
+                "Blockchain storage integrity failure; recovery required");
+
         if (fSwiftTX) {
             mapTxLockReq.insert(make_pair(tx.GetHash(), tx));
             CreateNewLock(tx);
@@ -743,6 +753,11 @@ UniValue sendrawtransaction(const UniValue& params, bool fHelp)
     } else if (fHaveChain) {
         throw JSONRPCError(RPC_TRANSACTION_ALREADY_IN_CHAIN, "transaction already in block chain");
     }
+    if (BlockchainIntegrityFailed())
+        throw JSONRPCError(
+            RPC_MISC_ERROR,
+            "Blockchain storage integrity failure; transaction outcome requires verification");
+
     RelayTransaction(tx);
 
     return hashTx.GetHex();

@@ -1079,6 +1079,13 @@ UniValue CRPCTable::execute(const std::string &strMethod, const UniValue &params
         throw JSONRPCError(RPC_METHOD_NOT_FOUND, "Method not found (disabled)");
 #endif
 
+    // Local blockchain integrity failures cannot be bypassed
+    // by disabling ordinary RPC safe mode.
+    if (BlockchainIntegrityFailed())
+        throw JSONRPCError(
+            RPC_MISC_ERROR,
+            "Blockchain storage integrity failure; recovery required");
+
     // Observe safe mode
     string strWarning = GetWarnings("rpc");
     if (strWarning != "" && !GetBoolArg("-disablesafemode", false) &&
@@ -1089,11 +1096,20 @@ UniValue CRPCTable::execute(const std::string &strMethod, const UniValue &params
         // Execute
         UniValue result;
         {
-            if (pcmd->threadSafe)
+            if (pcmd->threadSafe) {
+                if (BlockchainIntegrityFailed())
+                    throw JSONRPCError(
+                        RPC_MISC_ERROR,
+                        "Blockchain storage integrity failure; recovery required");
                 result = pcmd->actor(params, false);
+            }
 #ifdef ENABLE_WALLET
             else if (!pwalletMain) {
                 LOCK(cs_main);
+                if (BlockchainIntegrityFailed())
+                    throw JSONRPCError(
+                        RPC_MISC_ERROR,
+                        "Blockchain storage integrity failure; recovery required");
                 result = pcmd->actor(params, false);
             } else {
                 while (true) {
@@ -1108,6 +1124,10 @@ UniValue CRPCTable::execute(const std::string &strMethod, const UniValue &params
                             MilliSleep(50);
                             continue;
                         }
+                        if (BlockchainIntegrityFailed())
+                            throw JSONRPCError(
+                                RPC_MISC_ERROR,
+                                "Blockchain storage integrity failure; recovery required");
                         result = pcmd->actor(params, false);
                         break;
                     }
@@ -1117,10 +1137,19 @@ UniValue CRPCTable::execute(const std::string &strMethod, const UniValue &params
 #else  // ENABLE_WALLET
             else {
                 LOCK(cs_main);
+                if (BlockchainIntegrityFailed())
+                    throw JSONRPCError(
+                        RPC_MISC_ERROR,
+                        "Blockchain storage integrity failure; recovery required");
                 result = pcmd->actor(params, false);
             }
 #endif // !ENABLE_WALLET
         }
+        if (BlockchainIntegrityFailed())
+            throw JSONRPCError(
+                RPC_MISC_ERROR,
+                "Blockchain storage integrity failure; recovery required");
+
         return result;
     } catch (std::exception& e) {
         throw JSONRPCError(RPC_MISC_ERROR, e.what());
