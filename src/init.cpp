@@ -167,6 +167,10 @@ static CCoinsViewDB* pcoinsdbview = NULL;
 static CCoinsViewErrorCatcher* pcoinscatcher = NULL;
 
 /** Preparing steps before shutting down or restarting the wallet */
+// Only permit shutdown persistence after successful
+// blockchain database initialization and verification.
+static bool fBlockchainDatabaseReady = false;
+
 void PrepareShutdown()
 {
     fRequestShutdown = true;  // Needed when we shutdown the wallet
@@ -216,20 +220,37 @@ void PrepareShutdown()
 
     {
         LOCK(cs_main);
-        if (pcoinsTip != NULL && pblocktree != NULL) {
+        if (fBlockchainDatabaseReady &&
+            pcoinsTip != NULL && pblocktree != NULL) {
             try {
                 if (!BlockchainIntegrityFailed() &&
                     FlushStateToDisk() &&
                     !BlockchainIntegrityFailed()) {
                     if (!pblocktree->WriteFlag("shutdown", true))
-                        LogPrintf("Failed to persist clean shutdown flag\n");
+                        AbortBlockchainIntegrity(
+                            "Failed to persist clean shutdown flag");
                 } else {
-                    LogPrintf("Blockchain shutdown not marked clean: recovery required\n");
+                    if (!BlockchainIntegrityFailed())
+                        AbortBlockchainIntegrity(
+                            "Blockchain shutdown persistence failed");
+
+                    LogPrintf(
+                        "Blockchain shutdown not marked clean: "
+                        "recovery required\n");
                 }
             } catch (const std::exception& e) {
-                LogPrintf("Blockchain shutdown persistence failed: %s\n", e.what());
+                AbortBlockchainIntegrity(strprintf(
+                    "Blockchain shutdown persistence failed: %s",
+                    e.what()));
             }
+        } else {
+            LogPrintf(
+                "Skipping blockchain shutdown persistence: "
+                "database not ready\n");
         }
+
+        fBlockchainDatabaseReady = false;
+
         delete pcoinsTip;
         pcoinsTip = NULL;
         delete pcoinscatcher;
@@ -617,7 +638,8 @@ void ThreadImport(std::vector<boost::filesystem::path> vImportFiles)
                     int32_t fileNumber = 0;
 
                     if (!ParseInt32(number, &fileNumber) ||
-                        fileNumber < 0) {
+                        fileNumber < 0 ||
+                        fileNumber > 99999) {
                         AbortBlockchainIntegrity(
                             "Invalid numbered blockchain file: " + name);
                         return;
@@ -697,6 +719,37 @@ void ThreadImport(std::vector<boost::filesystem::path> vImportFiles)
 
             if (!CheckReindexPendingBlocks())
                 return;
+
+            if (highestBlockFile == -1 &&
+                mapBlockIndex.empty() &&
+                chainActive.Genesis() == NULL &&
+                !BlockchainRecoveryRequired()) {
+
+                LogPrintf(
+                    "Empty reindex directory: "
+                    "initializing genesis block\n");
+
+                // InitBlockIndex normally skips genesis
+                // creation while reindexing.
+                fReindex = false;
+
+                bool initialized = false;
+
+                try {
+                    initialized = InitBlockIndex();
+                } catch (...) {
+                    fReindex = true;
+                    throw;
+                }
+
+                fReindex = true;
+
+                if (!initialized) {
+                    AbortBlockchainIntegrity(
+                        "Empty reindex genesis initialization failed");
+                    return;
+                }
+            }
 
             if (chainActive.Genesis() == NULL ||
                 chainActive.Genesis()->GetBlockHash() !=
@@ -1090,6 +1143,30 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
     if (!lock.timed_lock(boost::get_system_time() + boost::posix_time::seconds(10)))
         return InitError(strprintf(_("Cannot obtain a lock on data directory %s. Fibercoin is probably already running."), strDataDir));
 
+    // This process now owns the network data directory.
+    EnableBlockchainIntegrityMarker();
+
+    if (!InitializeBlockchainRecoveryState())
+        return InitError(
+            "Cannot determine blockchain recovery state");
+
+    try {
+        const boost::filesystem::path pending =
+            GetDataDir() / "blockchain-reconstruction.pending";
+
+        if (boost::filesystem::symlink_status(pending).type()
+                != boost::filesystem::file_not_found)
+            return InitError(
+                "Interrupted blockchain reconstruction detected; "
+                "preserved storage requires recovery review");
+
+    } catch (const std::exception& e) {
+        return InitError(strprintf(
+            "Cannot inspect reconstruction state: %s",
+            e.what()));
+    }
+
+
 #ifndef WIN32
     CreatePidFile(GetPidFile(), getpid());
 #endif
@@ -1205,35 +1282,6 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
                         }
                     }
                 }
-            }
-        }
-
-        if (GetBoolArg("-resync", false)) {
-            uiInterface.InitMessage(_("Preparing for resync..."));
-            // Delete the local blockchain folders to force a resync from scratch to get a consitent blockchain-state
-            boost::filesystem::path blocksDir = GetDataDir() / "blocks";
-            boost::filesystem::path chainstateDir = GetDataDir() / "chainstate";
-            boost::filesystem::path sporksDir = GetDataDir() / "sporks";
-
-            LogPrintf("Deleting blockchain folders blocks, chainstate and sporks\n");
-            // We delete in 3 individual steps in case one of the folder is missing already
-            try {
-                if (boost::filesystem::exists(blocksDir)){
-                    boost::filesystem::remove_all(blocksDir);
-                    LogPrintf("-resync: folder deleted: %s\n", blocksDir.string().c_str());
-                }
-
-                if (boost::filesystem::exists(chainstateDir)){
-                    boost::filesystem::remove_all(chainstateDir);
-                    LogPrintf("-resync: folder deleted: %s\n", chainstateDir.string().c_str());
-                }
-
-                if (boost::filesystem::exists(sporksDir)){
-                    boost::filesystem::remove_all(sporksDir);
-                    LogPrintf("-resync: folder deleted: %s\n", sporksDir.string().c_str());
-                }
-            } catch (boost::filesystem::filesystem_error& error) {
-                LogPrintf("Failed to delete blockchain folders %s\n", error.what());
             }
         }
 
@@ -1407,7 +1455,164 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
 
     // ********************************************************* Step 7: load block chain
 
+
+    // Preserve existing blockchain evidence during
+    // explicitly authorized reconstruction.
+    if (GetBoolArg("-resync", false)) {
+        try {
+            if (GetBoolArg("-reindex", false))
+                return InitError(
+                    "Use either -resync or -reindex, not both");
+
+            const boost::filesystem::path dataDir =
+                GetDataDir();
+
+            const boost::filesystem::path archive =
+                dataDir / "blockchain-recovery-archive";
+
+            // Never overwrite an earlier recovery archive.
+            // An existing archive requires operator review.
+            if (boost::filesystem::symlink_status(archive).type()
+                    != boost::filesystem::file_not_found)
+                return InitError(
+                    "Recovery archive already exists; "
+                    "review previous reconstruction first");
+
+            if (!CheckDiskSpace(0))
+                return false;
+
+            // Validate source directory types before
+            // making any filesystem changes.
+            const char* names[] = {
+                "blocks", "chainstate", "sporks"
+            };
+
+            for (const char* name : names) {
+                const boost::filesystem::path source =
+                    dataDir / name;
+
+                const boost::filesystem::file_status status =
+                    boost::filesystem::symlink_status(source);
+
+                if (status.type() !=
+                        boost::filesystem::file_not_found &&
+                    status.type() !=
+                        boost::filesystem::directory_file)
+                    return InitError(
+                        "Unsafe blockchain recovery source: " +
+                        source.string());
+            }
+
+            const boost::filesystem::path pending =
+                dataDir / "blockchain-reconstruction.pending";
+
+            if (!CommitStorageDirectory(dataDir))
+                return InitError(
+                    "Recovery directory synchronization unavailable");
+
+            FILE* journal = fopen(
+                pending.string().c_str(), "wb");
+
+            if (!journal)
+                return InitError(
+                    "Cannot create reconstruction journal");
+
+            const char record[] =
+                "Blockchain reconstruction in progress\n";
+
+            const bool written =
+                fwrite(record, 1, sizeof(record) - 1, journal) ==
+                    sizeof(record) - 1;
+
+            const bool committed = FileCommit(journal);
+            const bool streamOK = ferror(journal) == 0;
+            const bool closed = fclose(journal) == 0;
+
+            if (!written || !committed || !streamOK || !closed ||
+                !CommitStorageDirectory(dataDir))
+                return InitError(
+                    "Cannot persist reconstruction journal");
+
+            const boost::filesystem::path marker =
+                dataDir / "blockchain-integrity.failed";
+
+            FILE* recovery = fopen(
+                marker.string().c_str(), "ab");
+
+            if (!recovery)
+                return InitError(
+                    "Cannot create recovery-required marker");
+
+            const char reason[] =
+                "Authorized blockchain reconstruction\n";
+
+            const bool markerWritten =
+                fwrite(reason, 1, sizeof(reason) - 1, recovery) ==
+                    sizeof(reason) - 1;
+
+            const bool markerCommitted = FileCommit(recovery);
+            const bool markerStreamOK = ferror(recovery) == 0;
+            const bool markerClosed = fclose(recovery) == 0;
+
+            if (!markerWritten || !markerCommitted ||
+                !markerStreamOK || !markerClosed ||
+                !CommitStorageDirectory(dataDir))
+                return InitError(
+                    "Cannot persist reconstruction recovery state");
+
+            if (!InitializeBlockchainRecoveryState())
+                return InitError(
+                    "Cannot activate restricted recovery state");
+
+            if (!boost::filesystem::create_directory(archive))
+                return InitError(
+                    "Cannot create blockchain recovery archive");
+
+            if (!CommitStorageDirectory(dataDir))
+                return InitError(
+                    "Cannot synchronize recovery archive directory");
+
+            for (const char* name : names) {
+                const boost::filesystem::path source =
+                    dataDir / name;
+
+                const boost::filesystem::path destination =
+                    archive / name;
+
+                if (!boost::filesystem::exists(source))
+                    continue;
+
+                boost::filesystem::rename(
+                    source, destination);
+
+                if (!CommitStorageDirectory(archive) ||
+                    !CommitStorageDirectory(dataDir))
+                    return InitError(
+                        "Recovery directory synchronization failed");
+
+                LogPrintf(
+                    "Preserved blockchain storage: %s -> %s\n",
+                    source.string(), destination.string());
+            }
+
+            if (!boost::filesystem::remove(pending) ||
+                !CommitStorageDirectory(dataDir))
+                return InitError(
+                    "Cannot finalize reconstruction transition");
+
+            LogPrintf(
+                "Blockchain reconstruction prepared; "
+                "original storage preserved\n");
+
+        } catch (const std::exception& e) {
+            return InitError(strprintf(
+                "Blockchain reconstruction preparation failed: %s",
+                e.what()));
+        }
+    }
+
     fReindex = GetBoolArg("-reindex", false);
+
 
     // Upgrading to 0.8; hard-link the old blknnnn.dat files into /blocks/
     boost::filesystem::path blocksDir = GetDataDir() / "blocks";
@@ -1458,12 +1663,24 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
         nStart = GetTimeMillis();
         do {
             try {
+                fBlockchainDatabaseReady = false;
+
                 UnloadBlockIndex();
+
                 delete pcoinsTip;
-                delete pcoinsdbview;
+                pcoinsTip = NULL;
+
                 delete pcoinscatcher;
+                pcoinscatcher = NULL;
+
+                delete pcoinsdbview;
+                pcoinsdbview = NULL;
+
                 delete pblocktree;
+                pblocktree = NULL;
+
                 delete pSporkDB;
+                pSporkDB = NULL;
 
                 //Fibercoin specific: spork DB's
                 pSporkDB = new CSporkDB(0, false, false);
@@ -1533,6 +1750,14 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
         } while (false);
 
         if (!fLoaded) {
+            if (BlockchainIntegrityFailed() ||
+                ShutdownRequested()) {
+                LogPrintf(
+                    "Blockchain startup aborted; "
+                    "automatic retry prohibited\n");
+                return false;
+            }
+
             // first suggest a reindex
             if (!fReset) {
                 bool fRet = uiInterface.ThreadSafeMessageBox(
@@ -1558,6 +1783,17 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
         LogPrintf("Shutdown requested. Exiting.\n");
         return false;
     }
+    {
+        LOCK(cs_main);
+
+        if (BlockchainIntegrityFailed() ||
+            ShutdownRequested())
+            return false;
+
+        fBlockchainDatabaseReady = true;
+    }
+
+    LogPrintf("Blockchain database ready for persistence\n");
     LogPrintf(" block index %15dms\n", GetTimeMillis() - nStart);
 
     boost::filesystem::path est_path = GetDataDir() / FEE_ESTIMATES_FILENAME;
@@ -1889,6 +2125,12 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
     // ********************************************************* Step 12: finished
 
     SetRPCWarmupFinished();
+
+    if (BlockchainRecoveryRequired() &&
+        !ShutdownRequested()) {
+        threadGroup.create_thread(
+            &ThreadBlockchainRecoveryVerification);
+    }
     uiInterface.InitMessage(_("Done loading"));
 
 #ifdef ENABLE_WALLET

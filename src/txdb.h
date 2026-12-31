@@ -51,14 +51,27 @@ private:
     CBlockTreeDB(const CBlockTreeDB&);
     void operator=(const CBlockTreeDB&);
 
+    // Protected by cs_main. Entries remain available to
+    // transaction lookups until the atomic batch succeeds.
+    std::map<uint256, CDiskTxPos> pendingTxIndex;
+
 public:
     bool WriteBlockIndex(const CDiskBlockIndex& blockindex);
+
+    // Persist related allocation and block-index records atomically.
+    bool WriteBatchSync(
+        const std::vector<std::pair<int, const CBlockFileInfo*> >& files,
+        int nLastFile,
+        const std::vector<CBlockIndex*>& blocks);
     bool ReadBlockFileInfo(int nFile, CBlockFileInfo& fileinfo);
     bool WriteBlockFileInfo(int nFile, const CBlockFileInfo& fileinfo);
     bool ReadLastBlockFile(int& nFile);
     bool WriteLastBlockFile(int nFile);
     bool WriteReindexing(bool fReindex);
     bool ReadReindexing(bool& fReindex);
+    // Number of transaction-index entries awaiting persistence.
+    size_t GetPendingTxIndexSize() const;
+
     bool ReadTxIndex(const uint256& txid, CDiskTxPos& pos);
     bool WriteTxIndex(const std::vector<std::pair<uint256, CDiskTxPos> >& list);
     bool WriteFlag(const std::string& name, bool fValue);

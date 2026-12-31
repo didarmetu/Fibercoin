@@ -1,3 +1,6 @@
+#include <boost/filesystem.hpp>
+#include <cstdio>
+#include <memory>
 // Copyright (c) 2011-2014 The Bitcoin Core developers
 // Distributed under the MIT/X11 software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
@@ -19,6 +22,145 @@
 using namespace std;
 
 BOOST_AUTO_TEST_SUITE(util_tests)
+
+
+#ifndef WIN32
+
+BOOST_AUTO_TEST_CASE(storage_directory_commit)
+{
+    const boost::filesystem::path directory =
+        GetTempPath() /
+        boost::filesystem::unique_path(
+            "fibercoin-storage-%%%%-%%%%-%%%%");
+
+    BOOST_REQUIRE(
+        boost::filesystem::create_directory(directory));
+
+    const bool committed =
+        CommitStorageDirectory(directory);
+
+    const bool missingRejected =
+        !CommitStorageDirectory(directory / "missing");
+
+    boost::filesystem::remove(directory);
+
+    BOOST_CHECK(committed);
+    BOOST_CHECK(missingRejected);
+}
+
+#endif
+
+BOOST_AUTO_TEST_CASE(storage_null_handle)
+{
+    BOOST_CHECK(!FileCommit(NULL));
+    BOOST_CHECK(!AllocateFileRange(NULL, 0, 4096));
+}
+
+BOOST_AUTO_TEST_CASE(storage_allocation_preserves_data)
+{
+    std::unique_ptr<FILE, int (*)(FILE*)> file(
+        tmpfile(), fclose);
+
+    BOOST_REQUIRE(file.get() != NULL);
+
+    const unsigned char original[] = {
+        0xa2, 0xab, 0xb1, 0xac,
+        0x01, 0x02, 0x03, 0x04
+    };
+
+    BOOST_REQUIRE_EQUAL(
+        fwrite(original, 1, sizeof(original), file.get()),
+        sizeof(original));
+
+    BOOST_REQUIRE(FileCommit(file.get()));
+
+    BOOST_REQUIRE(
+        AllocateFileRange(file.get(), 0, 4096));
+
+    BOOST_REQUIRE_EQUAL(
+        fseek(file.get(), 0, SEEK_SET), 0);
+
+    unsigned char actual[sizeof(original)] = {};
+
+    BOOST_REQUIRE_EQUAL(
+        fread(actual, 1, sizeof(actual), file.get()),
+        sizeof(actual));
+
+    BOOST_CHECK_EQUAL_COLLECTIONS(
+        original, original + sizeof(original),
+        actual, actual + sizeof(actual));
+
+    BOOST_REQUIRE_EQUAL(
+        fseek(file.get(), 0, SEEK_END), 0);
+
+    BOOST_CHECK_GE(ftell(file.get()), 4096L);
+}
+
+BOOST_AUTO_TEST_CASE(storage_allocation_never_shrinks)
+{
+    std::unique_ptr<FILE, int (*)(FILE*)> file(
+        tmpfile(), fclose);
+
+    BOOST_REQUIRE(file.get() != NULL);
+
+    BOOST_REQUIRE(
+        AllocateFileRange(file.get(), 0, 8192));
+
+    BOOST_REQUIRE_EQUAL(
+        fseek(file.get(), 0, SEEK_END), 0);
+
+    const long originalSize = ftell(file.get());
+
+    BOOST_REQUIRE_GE(originalSize, 8192L);
+
+    BOOST_REQUIRE(
+        AllocateFileRange(file.get(), 0, 1024));
+
+    BOOST_REQUIRE_EQUAL(
+        fseek(file.get(), 0, SEEK_END), 0);
+
+    BOOST_CHECK_EQUAL(
+        ftell(file.get()), originalSize);
+}
+
+BOOST_AUTO_TEST_CASE(storage_allocation_overflow)
+{
+    std::unique_ptr<FILE, int (*)(FILE*)> file(
+        tmpfile(), fclose);
+
+    BOOST_REQUIRE(file.get() != NULL);
+
+    BOOST_CHECK(
+        !AllocateFileRange(
+            file.get(), 0x7ffffff0U, 4096));
+
+    BOOST_CHECK(
+        !AllocateFileRange(
+            file.get(), 0xffffffffU, 4096));
+
+    BOOST_REQUIRE_EQUAL(
+        fseek(file.get(), 0, SEEK_END), 0);
+
+    BOOST_CHECK_EQUAL(ftell(file.get()), 0L);
+}
+
+BOOST_AUTO_TEST_CASE(storage_zero_length_allocation)
+{
+    std::unique_ptr<FILE, int (*)(FILE*)> file(
+        tmpfile(), fclose);
+
+    BOOST_REQUIRE(file.get() != NULL);
+
+    BOOST_CHECK(
+        AllocateFileRange(file.get(), 0, 0));
+
+    BOOST_REQUIRE_EQUAL(
+        fseek(file.get(), 0, SEEK_END), 0);
+
+    BOOST_CHECK_EQUAL(ftell(file.get()), 0L);
+}
+
+
 
 BOOST_AUTO_TEST_CASE(util_criticalsection)
 {

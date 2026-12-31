@@ -21,6 +21,9 @@ CActiveMasternode activeMasternode;
 //
 void CActiveMasternode::ManageStatus()
 {
+    if (BlockchainFinancialOperationsBlocked())
+        return;
+
     std::string errorMessage;
 
     if (!fMasterNode) return;
@@ -173,6 +176,11 @@ std::string CActiveMasternode::GetStatus()
 
 bool CActiveMasternode::SendMasternodePing(std::string& errorMessage)
 {
+    if (BlockchainFinancialOperationsBlocked()) {
+        errorMessage = "Blockchain recovery required";
+        return false;
+    }
+
     if (status != ACTIVE_MASTERNODE_STARTED) {
         errorMessage = "Masternode is not in a running status";
         return false;
@@ -269,6 +277,11 @@ bool CActiveMasternode::Register(std::string strService, std::string strKeyMaste
 
 bool CActiveMasternode::Register(CTxIn vin, CService service, CKey keyCollateralAddress, CPubKey pubKeyCollateralAddress, CKey keyMasternode, CPubKey pubKeyMasternode, std::string& errorMessage)
 {
+    if (BlockchainFinancialOperationsBlocked()) {
+        errorMessage = "Blockchain recovery required";
+        return false;
+    }
+
     CMasternodeBroadcast mnb;
     CMasternodePing mnp(vin);
     if (!mnp.Sign(keyMasternode, pubKeyMasternode)) {

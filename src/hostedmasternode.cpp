@@ -1,3 +1,4 @@
+#include "main.h"
 // Copyright (c) 2026 The Fibercoin Developers
 // Distributed under the MIT software license, see the accompanying
 // file COPYING.
@@ -110,6 +111,11 @@ bool CHostedMasternode::Configure(
 
 bool CHostedMasternode::SendPing(std::string& errorMessage)
 {
+    if (BlockchainFinancialOperationsBlocked()) {
+        errorMessage = "Blockchain recovery required";
+        return false;
+    }
+
     CMasternode* pmn = mnodeman.Find(vin);
 
     if (pmn == NULL) {
@@ -139,6 +145,11 @@ bool CHostedMasternode::SendPing(std::string& errorMessage)
         return true;
     }
 
+    if (BlockchainFinancialOperationsBlocked()) {
+        errorMessage = "Blockchain recovery required";
+        return false;
+    }
+
     pmn->lastPing = mnp;
     mnodeman.mapSeenMasternodePing.insert(
         std::make_pair(mnp.GetHash(), mnp));
@@ -148,6 +159,11 @@ bool CHostedMasternode::SendPing(std::string& errorMessage)
 
     if (mnodeman.mapSeenMasternodeBroadcast.count(hash)) {
         mnodeman.mapSeenMasternodeBroadcast[hash].lastPing = mnp;
+    }
+
+    if (BlockchainFinancialOperationsBlocked()) {
+        errorMessage = "Blockchain recovery required";
+        return false;
     }
 
     mnp.Relay();
@@ -271,7 +287,14 @@ bool CHostedMasternodeManager::ApplyConfig(
 
 void CHostedMasternodeManager::ManageStatus()
 {
+    if (BlockchainFinancialOperationsBlocked())
+        return;
+
     LOCK(csOperations);
+
+    if (BlockchainFinancialOperationsBlocked())
+        return;
+
     std::vector<std::shared_ptr<CHostedMasternode> > activeNodes;
 
     {

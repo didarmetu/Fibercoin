@@ -482,6 +482,11 @@ bool CMasternodeBroadcast::Create(std::string strService, std::string strKeyMast
 
 bool CMasternodeBroadcast::Create(CTxIn txin, CService service, CKey keyCollateralAddressNew, CPubKey pubKeyCollateralAddressNew, CKey keyMasternodeNew, CPubKey pubKeyMasternodeNew, std::string& strErrorRet, CMasternodeBroadcast& mnbRet)
 {
+    if (BlockchainFinancialOperationsBlocked()) {
+        strErrorRet = "Blockchain recovery required";
+        return false;
+    }
+
     // wait for reindex and/or import to finish
     if (fImporting || fReindex) return false;
 

@@ -1086,6 +1086,27 @@ UniValue CRPCTable::execute(const std::string &strMethod, const UniValue &params
             RPC_MISC_ERROR,
             "Blockchain storage integrity failure; recovery required");
 
+    // During recovery, permit only explicitly reviewed
+    // diagnostic and administrative RPC operations.
+    if (BlockchainRecoveryRequired()) {
+        const bool permitted =
+            strMethod == "help" ||
+            strMethod == "stop" ||
+            strMethod == "getblockchaininfo" ||
+            strMethod == "getblockcount" ||
+            strMethod == "getbestblockhash" ||
+            strMethod == "getblockhash" ||
+            strMethod == "getblockheader" ||
+            strMethod == "getconnectioncount" ||
+            strMethod == "getnetworkinfo" ||
+            strMethod == "getpeerinfo";
+
+        if (!permitted)
+            throw JSONRPCError(
+                RPC_MISC_ERROR,
+                "Blockchain recovery required; RPC restricted");
+    }
+
     // Observe safe mode
     string strWarning = GetWarnings("rpc");
     if (strWarning != "" && !GetBoolArg("-disablesafemode", false) &&

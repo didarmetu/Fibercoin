@@ -1,3 +1,4 @@
+#include <atomic>
 // Copyright (c) 2009-2010 Satoshi Nakamoto
 // Copyright (c) 2009-2014 The Bitcoin developers
 // Copyright (c) 2014-2015 The Dash developers
@@ -129,6 +130,12 @@ bool BlockchainIntegrityFailed();
 
 /** Latch an integrity failure and request controlled shutdown. */
 bool AbortBlockchainIntegrity(const std::string& message);
+void EnableBlockchainIntegrityMarker();
+bool InitializeBlockchainRecoveryState();
+bool BlockchainRecoveryRequired();
+bool VerifyBlockchainRecoveryStorage(std::string& strError);
+void ThreadBlockchainRecoveryVerification();
+bool BlockchainFinancialOperationsBlocked();
 
 extern CTxMemPool mempool;
 typedef boost::unordered_map<uint256, CBlockIndex*, BlockHasher> BlockMap;
@@ -139,8 +146,8 @@ extern const std::string strMessageMagic;
 extern int64_t nTimeBestReceived;
 extern CWaitableCriticalSection csBestBlock;
 extern CConditionVariable cvBlockChange;
-extern bool fImporting;
-extern bool fReindex;
+extern std::atomic<bool> fImporting;
+extern std::atomic<bool> fReindex;
 extern int nScriptCheckThreads;
 extern bool fTxIndex;
 extern bool fIsBareMultisigStd;

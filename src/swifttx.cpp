@@ -1,3 +1,4 @@
+#include "main.h"
 // Copyright (c) 2014-2016 The Dash developers
 // Copyright (c) 2016-2017 The PIVX developers
 // Distributed under the MIT/X11 software license, see the accompanying
@@ -252,6 +253,9 @@ int64_t CreateNewLock(CTransaction tx)
 // check if we need to vote on this transaction
 void DoConsensusVote(CTransaction& tx, int64_t nBlockHeight)
 {
+    if (BlockchainFinancialOperationsBlocked())
+        return;
+
     if (!fMasterNode) return;
 
     int n = mnodeman.GetMasternodeRank(activeMasternode.vin, nBlockHeight, MIN_SWIFTTX_PROTO_VERSION);
@@ -283,6 +287,9 @@ void DoConsensusVote(CTransaction& tx, int64_t nBlockHeight)
         LogPrintf("SwiftTX::DoConsensusVote - Signature invalid\n");
         return;
     }
+
+    if (BlockchainFinancialOperationsBlocked())
+        return;
 
     mapTxLockVote[ctx.GetHash()] = ctx;
 

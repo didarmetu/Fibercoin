@@ -76,6 +76,39 @@ CBlockTreeDB::CBlockTreeDB(size_t nCacheSize, bool fMemory, bool fWipe) : CLevel
 {
 }
 
+bool CBlockTreeDB::WriteBatchSync(
+    const std::vector<std::pair<int, const CBlockFileInfo*> >& files,
+    int nLastFile,
+    const std::vector<CBlockIndex*>& blocks)
+{
+    CLevelDBBatch batch;
+
+    for (const auto& entry : files)
+        batch.Write(make_pair('f', entry.first), *entry.second);
+
+    batch.Write('l', nLastFile);
+
+    for (CBlockIndex* pindex : blocks) {
+        CDiskBlockIndex diskindex(pindex);
+        batch.Write(
+            make_pair('b', diskindex.GetBlockHash()),
+            diskindex);
+    }
+
+    AssertLockHeld(cs_main);
+
+    for (const auto& entry : pendingTxIndex)
+        batch.Write(
+            make_pair('t', entry.first),
+            entry.second);
+
+    if (!WriteBatch(batch, true))
+        return false;
+
+    pendingTxIndex.clear();
+    return true;
+}
+
 bool CBlockTreeDB::WriteBlockIndex(const CDiskBlockIndex& blockindex)
 {
     return Write(make_pair('b', blockindex.GetBlockHash()), blockindex);
@@ -171,17 +204,34 @@ bool CCoinsViewDB::GetStats(CCoinsStats& stats) const
     return true;
 }
 
+size_t CBlockTreeDB::GetPendingTxIndexSize() const
+{
+    AssertLockHeld(cs_main);
+    return pendingTxIndex.size();
+}
+
 bool CBlockTreeDB::ReadTxIndex(const uint256& txid, CDiskTxPos& pos)
 {
+    AssertLockHeld(cs_main);
+
+    const auto it = pendingTxIndex.find(txid);
+
+    if (it != pendingTxIndex.end()) {
+        pos = it->second;
+        return true;
+    }
+
     return Read(make_pair('t', txid), pos);
 }
 
 bool CBlockTreeDB::WriteTxIndex(const std::vector<std::pair<uint256, CDiskTxPos> >& vect)
 {
-    CLevelDBBatch batch;
-    for (std::vector<std::pair<uint256, CDiskTxPos> >::const_iterator it = vect.begin(); it != vect.end(); it++)
-        batch.Write(make_pair('t', it->first), it->second);
-    return WriteBatch(batch);
+    AssertLockHeld(cs_main);
+
+    for (const auto& entry : vect)
+        pendingTxIndex[entry.first] = entry.second;
+
+    return true;
 }
 
 bool CBlockTreeDB::WriteFlag(const std::string& name, bool fValue)

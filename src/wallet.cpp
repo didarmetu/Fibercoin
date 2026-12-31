@@ -1046,6 +1046,10 @@ int CWallet::ScanForWalletTransactions(CBlockIndex* pindexStart, bool fUpdate)
 void CWallet::ReacceptWalletTransactions()
 {
     LOCK2(cs_main, cs_wallet);
+
+    if (BlockchainFinancialOperationsBlocked())
+        return;
+
     BOOST_FOREACH (PAIRTYPE(const uint256, CWalletTx) & item, mapWallet) {
         const uint256& wtxid = item.first;
         CWalletTx& wtx = item.second;
@@ -1072,7 +1076,7 @@ bool CWalletTx::InMempool() const
 
 void CWalletTx::RelayWalletTransaction(std::string strCommand)
 {
-    if (BlockchainIntegrityFailed())
+    if (BlockchainFinancialOperationsBlocked())
         return;
 
     if (!IsCoinBase()) {
@@ -1104,6 +1108,9 @@ set<uint256> CWalletTx::GetConflicts() const
 
 void CWallet::ResendWalletTransactions()
 {
+    if (BlockchainFinancialOperationsBlocked())
+        return;
+
     // Do this infrequently and randomly to avoid giving away
     // that these are our transactions.
     if (GetTime() < nNextResend)
@@ -1645,8 +1652,8 @@ bool CWallet::CreateTransaction(const vector<pair<CScript, CAmount> >& vecSend,
     {
         LOCK2(cs_main, cs_wallet);
 
-        if (BlockchainIntegrityFailed()) {
-            strFailReason = _("Blockchain storage integrity failure; recovery required");
+        if (BlockchainFinancialOperationsBlocked()) {
+            strFailReason = _("Blockchain recovery required; financial operations restricted");
             return false;
         }
         {
@@ -1834,7 +1841,7 @@ bool CWallet::CreateTransaction(CScript scriptPubKey, const CAmount& nValue, CWa
 // ppcoin: create coin stake transaction
 bool CWallet::CreateCoinStake(const CKeyStore& keystore, unsigned int nBits, int64_t nSearchInterval, CMutableTransaction& txNew, unsigned int& nTxNewTime)
 {
-    if (BlockchainIntegrityFailed())
+    if (BlockchainFinancialOperationsBlocked())
         return false;
 
     // The following split & combine thresholds are important to security
@@ -2023,8 +2030,8 @@ bool CWallet::CommitTransaction(CWalletTx& wtxNew, CReserveKey& reservekey, std:
     {
         LOCK2(cs_main, cs_wallet);
 
-        if (BlockchainIntegrityFailed()) {
-            LogPrintf("CommitTransaction blocked: blockchain integrity failure\n");
+        if (BlockchainFinancialOperationsBlocked()) {
+            LogPrintf("CommitTransaction blocked: blockchain recovery required\n");
             return false;
         }
 

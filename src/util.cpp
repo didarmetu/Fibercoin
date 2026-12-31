@@ -1,3 +1,8 @@
+
+#ifndef WIN32
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 // Copyright (c) 2009-2010 Satoshi Nakamoto
 // Copyright (c) 2009-2014 The Bitcoin developers
 // Copyright (c) 2014-2015 The Dash developers
@@ -684,6 +689,39 @@ bool TryCreateDirectory(const boost::filesystem::path& p)
     return false;
 }
 
+
+bool CommitStorageDirectory(
+    const boost::filesystem::path& directory)
+{
+#ifdef WIN32
+    // Directory durability requires a separate Windows
+    // implementation. Do not report unsupported success.
+    return false;
+#else
+    int flags = O_RDONLY;
+
+#ifdef O_DIRECTORY
+    flags |= O_DIRECTORY;
+#endif
+
+    const int fd = open(
+        directory.string().c_str(), flags);
+
+    if (fd < 0)
+        return false;
+
+    int result;
+
+    do {
+        result = fsync(fd);
+    } while (result != 0 && errno == EINTR);
+
+    const bool closed = close(fd) == 0;
+
+    return result == 0 && closed;
+#endif
+}
+
 bool FileCommit(FILE* fileout)
 {
     if (fileout == NULL)
@@ -744,49 +782,132 @@ int RaiseFileDescriptorLimit(int nMinFD)
 
 /**
  * this function tries to make a particular range of a file allocated (corresponding to disk space)
- * it is advisory, and the range specified in the arguments will never contain live data
+ * Returns false on failure and never shrinks existing file contents.
  */
-void AllocateFileRange(FILE* file, unsigned int offset, unsigned int length)
+bool AllocateFileRange(
+    FILE* file, unsigned int offset, unsigned int length)
 {
+    if (file == NULL)
+        return false;
+
+    if (length == 0)
+        return true;
+
+    const uint64_t target =
+        static_cast<uint64_t>(offset) + length;
+
+    // Keep file positioning within the supported portable range.
+    if (target > 0x7fffffffULL)
+        return false;
+
+    if (fflush(file) != 0)
+        return false;
+
+    if (fseek(file, 0, SEEK_END) != 0)
+        return false;
+
+    const long current = ftell(file);
+
+    if (current < 0)
+        return false;
+
+    const uint64_t currentSize =
+        static_cast<uint64_t>(current);
+
+    // Preallocation must never shrink an existing file.
+    if (target <= currentSize)
+        return true;
+
 #if defined(WIN32)
-    // Windows-specific version
-    HANDLE hFile = (HANDLE)_get_osfhandle(_fileno(file));
-    LARGE_INTEGER nFileSize;
-    int64_t nEndPos = (int64_t)offset + length;
-    nFileSize.u.LowPart = nEndPos & 0xFFFFFFFF;
-    nFileSize.u.HighPart = nEndPos >> 32;
-    SetFilePointerEx(hFile, nFileSize, 0, FILE_BEGIN);
-    SetEndOfFile(hFile);
+
+    HANDLE hFile =
+        (HANDLE)_get_osfhandle(_fileno(file));
+
+    if (hFile == INVALID_HANDLE_VALUE)
+        return false;
+
+    LARGE_INTEGER endPosition;
+    endPosition.QuadPart = target;
+
+    if (!SetFilePointerEx(
+            hFile, endPosition, NULL, FILE_BEGIN))
+        return false;
+
+    if (!SetEndOfFile(hFile))
+        return false;
+
 #elif defined(MAC_OSX)
-    // OSX specific version
-    fstore_t fst;
+
+    fstore_t fst = {};
+
     fst.fst_flags = F_ALLOCATECONTIG;
     fst.fst_posmode = F_PEOFPOSMODE;
     fst.fst_offset = 0;
-    fst.fst_length = (off_t)offset + length;
-    fst.fst_bytesalloc = 0;
+    fst.fst_length =
+        static_cast<off_t>(target - currentSize);
+
     if (fcntl(fileno(file), F_PREALLOCATE, &fst) == -1) {
         fst.fst_flags = F_ALLOCATEALL;
-        fcntl(fileno(file), F_PREALLOCATE, &fst);
+        fst.fst_bytesalloc = 0;
+
+        if (fcntl(fileno(file), F_PREALLOCATE, &fst) == -1)
+            return false;
     }
-    ftruncate(fileno(file), fst.fst_length);
+
+    if (ftruncate(
+            fileno(file),
+            static_cast<off_t>(target)) != 0)
+        return false;
+
 #elif defined(__linux__)
-    // Version using posix_fallocate
-    off_t nEndPos = (off_t)offset + length;
-    posix_fallocate(fileno(file), 0, nEndPos);
-#else
-    // Fallback version
-    // TODO: just write one byte per block
-    static const char buf[65536] = {};
-    fseek(file, offset, SEEK_SET);
-    while (length > 0) {
-        unsigned int now = 65536;
-        if (length < now)
-            now = length;
-        fwrite(buf, 1, now, file); // allowed to fail; this function is advisory anyway
-        length -= now;
+
+    const int result = posix_fallocate(
+        fileno(file),
+        static_cast<off_t>(currentSize),
+        static_cast<off_t>(target - currentSize));
+
+    if (result != 0) {
+        errno = result;
+        return false;
     }
+
+#else
+
+    // Extend only from physical EOF.
+    // Never write over existing file contents.
+    static const char buffer[65536] = {};
+
+    if (fseek(file, current, SEEK_SET) != 0)
+        return false;
+
+    uint64_t remaining = target - currentSize;
+
+    while (remaining > 0) {
+        const size_t count =
+            remaining < sizeof(buffer)
+                ? static_cast<size_t>(remaining)
+                : sizeof(buffer);
+
+        if (fwrite(buffer, 1, count, file) != count)
+            return false;
+
+        remaining -= count;
+    }
+
 #endif
+
+    if (fflush(file) != 0)
+        return false;
+
+    if (fseek(file, 0, SEEK_END) != 0)
+        return false;
+
+    const long finalSize = ftell(file);
+
+    if (finalSize < 0)
+        return false;
+
+    return static_cast<uint64_t>(finalSize) >= target;
 }
 
 void ShrinkDebugFile()

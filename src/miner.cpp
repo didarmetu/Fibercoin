@@ -424,7 +424,7 @@ CBlockTemplate* CreateNewBlockWithKey(CReserveKey& reservekey, CWallet* pwallet,
 
 bool ProcessBlockFound(CBlock* pblock, CWallet& wallet, CReserveKey& reservekey)
 {
-    if (BlockchainIntegrityFailed())
+    if (BlockchainFinancialOperationsBlocked())
         return false;
 
     LogPrintf("%s\n", pblock->ToString());
@@ -434,7 +434,7 @@ bool ProcessBlockFound(CBlock* pblock, CWallet& wallet, CReserveKey& reservekey)
     {
         LOCK(cs_main);
 
-        if (BlockchainIntegrityFailed())
+        if (BlockchainFinancialOperationsBlocked())
             return false;
 
         if (pblock->hashPrevBlock != chainActive.Tip()->GetBlockHash())
