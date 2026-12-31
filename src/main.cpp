@@ -2082,31 +2082,51 @@ static bool FlushBlockFileData(
             "Cannot open required blockchain file: %s%05u.dat",
             prefix, pos.nFile));
 
-    bool ok = true;
+    const char* failedOperation = NULL;
+    int savedError = 0;
+    long actualSize = -1;
 
     // Never extend a truncated blockchain file during finalization.
     if (fseek(file, 0, SEEK_END) != 0) {
-        ok = false;
+        failedOperation = "fseek";
+        savedError = errno;
     } else {
-        long actualSize = ftell(file);
-        if (actualSize < 0 ||
-            static_cast<uint64_t>(actualSize) < expectedSize)
-            ok = false;
+        actualSize = ftell(file);
+
+        if (actualSize < 0) {
+            failedOperation = "ftell";
+            savedError = errno;
+        } else if (static_cast<uint64_t>(actualSize) < expectedSize) {
+            failedOperation = "file size validation";
+        }
     }
 
-    if (ok && finalize)
-        ok = TruncateFile(file, expectedSize);
+    if (!failedOperation && finalize) {
+        if (!TruncateFile(file, expectedSize)) {
+            failedOperation = "TruncateFile";
+            savedError = errno;
+        }
+    }
 
-    if (ok)
-        ok = FileCommit(file);
+    if (!failedOperation) {
+        if (!FileCommit(file)) {
+            failedOperation = "FileCommit";
+            savedError = errno;
+        }
+    }
 
-    if (fclose(file) != 0)
-        ok = false;
+    if (fclose(file) != 0 && !failedOperation) {
+        failedOperation = "fclose";
+        savedError = errno;
+    }
 
-    if (!ok)
+    if (failedOperation)
         return AbortBlockchainIntegrity(strprintf(
-            "Blockchain file persistence failure: %s%05u.dat",
-            prefix, pos.nFile));
+            "Blockchain file persistence failure: %s%05u.dat "
+            "operation=%s expected=%u actual=%d errno=%d finalize=%d",
+            prefix, pos.nFile, failedOperation,
+            expectedSize, actualSize, savedError,
+            finalize ? 1 : 0));
 
     return true;
 }
@@ -3666,7 +3686,13 @@ bool AcceptBlock(CBlock& block, CValidationState& state, CBlockIndex** ppindex, 
         CDiskBlockPos blockPos;
         if (dbp != NULL)
             blockPos = *dbp;
-        if (!FindBlockPos(state, blockPos, nBlockSize + 8, nHeight, block.GetBlockTime(), dbp != NULL))
+        // Imported block positions already point past the
+        // message magic and serialized-size prefix.
+        // Count the prefix only when allocating a new record.
+        const unsigned int nStoredSize =
+            nBlockSize + (dbp == NULL ? 8 : 0);
+
+        if (!FindBlockPos(state, blockPos, nStoredSize, nHeight, block.GetBlockTime(), dbp != NULL))
             return error("AcceptBlock() : FindBlockPos failed");
         if (dbp == NULL)
             if (!WriteBlockToDisk(block, blockPos))
@@ -4242,10 +4268,21 @@ bool InitBlockIndex()
 }
 
 
+// Import-thread-owned disk positions for blocks with unknown parents.
+static std::multimap<uint256, CDiskBlockPos> mapBlocksUnknownParent;
+
+bool CheckReindexPendingBlocks()
+{
+    if (mapBlocksUnknownParent.empty())
+        return true;
+
+    return AbortBlockchainIntegrity(strprintf(
+        "Reindex incomplete: %u unresolved block records",
+        mapBlocksUnknownParent.size()));
+}
+
 bool LoadExternalBlockFile(FILE* fileIn, CDiskBlockPos* dbp)
 {
-    // Map of disk positions for blocks with unknown parent (only used for reindex)
-    static std::multimap<uint256, CDiskBlockPos> mapBlocksUnknownParent;
     int64_t nStart = GetTimeMillis();
 
     int nLoaded = 0;
@@ -4256,10 +4293,15 @@ bool LoadExternalBlockFile(FILE* fileIn, CDiskBlockPos* dbp)
         while (!blkdat.eof()) {
             boost::this_thread::interruption_point();
 
+            if (ShutdownRequested() || BlockchainIntegrityFailed())
+                return false;
+
             blkdat.SetPos(nRewind);
             nRewind++;         // start one byte further next time, in case of failure
             blkdat.SetLimit(); // remove former limit
             unsigned int nSize = 0;
+            bool foundRecordMagic = false;
+
             try {
                 // locate a header
                 unsigned char buf[MESSAGE_START_SIZE];
@@ -4268,12 +4310,28 @@ bool LoadExternalBlockFile(FILE* fileIn, CDiskBlockPos* dbp)
                 blkdat >> FLATDATA(buf);
                 if (memcmp(buf, Params().MessageStart(), MESSAGE_START_SIZE))
                     continue;
+
+                foundRecordMagic = true;
+
                 // read size
                 blkdat >> nSize;
                 if (nSize < 80 || nSize > MAX_BLOCK_SIZE)
                     continue;
-            } catch (const std::exception&) {
-                // no valid block header found; don't complain
+            } catch (const std::exception& e) {
+                if (blkdat.HasReadError()) {
+                    return AbortBlockchainIntegrity(strprintf(
+                        "Block import header read failed at position %u: %s",
+                        blkdat.GetPos(), e.what()));
+                }
+
+                if (dbp != NULL && foundRecordMagic) {
+                    return AbortBlockchainIntegrity(strprintf(
+                        "Truncated blockchain record header: "
+                        "file=%d position=%u",
+                        dbp->nFile, blkdat.GetPos()));
+                }
+
+                // Normal EOF while searching for another record.
                 break;
             }
             try {
@@ -4285,6 +4343,16 @@ bool LoadExternalBlockFile(FILE* fileIn, CDiskBlockPos* dbp)
                 blkdat.SetPos(nBlockPos);
                 CBlock block;
                 blkdat >> block;
+
+                if (dbp != NULL &&
+                    blkdat.GetPos() != nBlockPos + nSize) {
+                    return AbortBlockchainIntegrity(strprintf(
+                        "Blockchain record size mismatch: "
+                        "file=%d position=%u declared=%u consumed=%u",
+                        dbp->nFile, nBlockPos, nSize,
+                        blkdat.GetPos() - nBlockPos));
+                }
+
                 nRewind = blkdat.GetPos();
 
                 // detect out of order blocks, and store them for later
@@ -4302,8 +4370,13 @@ bool LoadExternalBlockFile(FILE* fileIn, CDiskBlockPos* dbp)
                     CValidationState state;
                     if (ProcessNewBlock(state, NULL, &block, dbp))
                         nLoaded++;
-                    if (state.IsError())
-                        break;
+                    if (state.IsError() || BlockchainIntegrityFailed()) {
+                        return AbortBlockchainIntegrity(
+                            "System failure during blockchain import");
+                    }
+
+                    if (ShutdownRequested())
+                        return false;
                 } else if (hash != Params().HashGenesisBlock() && mapBlockIndex[hash]->nHeight % 1000 == 0) {
                     LogPrintf("Block Import: already had block %s at height %d\n", hash.ToString(), mapBlockIndex[hash]->nHeight);
                 }
@@ -4325,17 +4398,37 @@ bool LoadExternalBlockFile(FILE* fileIn, CDiskBlockPos* dbp)
                                 nLoaded++;
                                 queue.push_back(block.GetHash());
                             }
+
+                            if (dummy.IsError() || BlockchainIntegrityFailed()) {
+                                return AbortBlockchainIntegrity(
+                                    "System failure importing out-of-order block");
+                            }
+
+                            if (ShutdownRequested())
+                                return false;
+                        } else {
+                            return AbortBlockchainIntegrity(strprintf(
+                                "Cannot read out-of-order block: file=%d position=%u",
+                                it->second.nFile, it->second.nPos));
                         }
                         range.first++;
                         mapBlocksUnknownParent.erase(it);
                     }
                 }
             } catch (std::exception& e) {
-                LogPrintf("%s : Deserialize or I/O error - %s", __func__, e.what());
+                if (blkdat.HasReadError() || dbp != NULL) {
+                    return AbortBlockchainIntegrity(strprintf(
+                        "Blockchain import read or deserialize failure at position %u: %s",
+                        blkdat.GetPos(), e.what()));
+                }
+
+                LogPrintf("%s : Deserialize error - %s",
+                    __func__, e.what());
             }
         }
     } catch (std::runtime_error& e) {
-        AbortNode(std::string("System error: ") + e.what());
+        return AbortBlockchainIntegrity(
+            std::string("Blockchain import system error: ") + e.what());
     }
     if (nLoaded > 0)
         LogPrintf("Loaded %i blocks from external file in %dms\n", nLoaded, GetTimeMillis() - nStart);

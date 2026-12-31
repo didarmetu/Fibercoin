@@ -38,6 +38,7 @@
 #include "ui_interface.h"
 #include "util.h"
 #include "utilmoneystr.h"
+#include "utilstrencodings.h"
 #include "validationinterface.h"
 #ifdef ENABLE_WALLET
 #include "db.h"
@@ -580,22 +581,156 @@ void ThreadImport(std::vector<boost::filesystem::path> vImportFiles)
     if (fReindex) {
         CImportingNow imp;
         int nFile = 0;
-        while (true) {
-            CDiskBlockPos pos(nFile, 0);
-            if (!boost::filesystem::exists(GetBlockPosFilename(pos, "blk")))
-                break; // No block files left to reindex
-            FILE* file = OpenBlockFile(pos, true);
-            if (!file)
-                break; // This error is logged in OpenBlockFile
-            LogPrintf("Reindexing block file blk%05u.dat...\n", (unsigned int)nFile);
-            LoadExternalBlockFile(file, &pos);
-            nFile++;
+
+        try {
+            // Detect gaps in the existing block-file sequence
+            // before importing or clearing the reindex marker.
+            const boost::filesystem::path blocksDir =
+                GetBlockPosFilename(
+                    CDiskBlockPos(0, 0), "blk").parent_path();
+
+            int highestBlockFile = -1;
+
+            if (boost::filesystem::exists(blocksDir)) {
+                boost::filesystem::directory_iterator end;
+
+                for (boost::filesystem::directory_iterator it(blocksDir);
+                     it != end; ++it) {
+                    boost::this_thread::interruption_point();
+
+                    const std::string name =
+                        it->path().filename().string();
+
+                    if (name.size() < 12 ||
+                        name.compare(0, 3, "blk") != 0 ||
+                        name.compare(name.size() - 4, 4, ".dat") != 0)
+                        continue;
+
+                    const std::string number =
+                        name.substr(3, name.size() - 7);
+
+                    if (number.empty() ||
+                        number.find_first_not_of("0123456789") !=
+                            std::string::npos)
+                        continue;
+
+                    int32_t fileNumber = 0;
+
+                    if (!ParseInt32(number, &fileNumber) ||
+                        fileNumber < 0) {
+                        AbortBlockchainIntegrity(
+                            "Invalid numbered blockchain file: " + name);
+                        return;
+                    }
+
+                    if (name != strprintf("blk%05u.dat",
+                            (unsigned int)fileNumber))
+                        continue;
+
+                    if (!boost::filesystem::is_regular_file(it->status())) {
+                        AbortBlockchainIntegrity(
+                            "Invalid blockchain file type: " + name);
+                        return;
+                    }
+
+                    if (fileNumber > highestBlockFile)
+                        highestBlockFile = fileNumber;
+                }
+            }
+
+            for (int64_t i = 0; i <= highestBlockFile; ++i) {
+                boost::this_thread::interruption_point();
+
+                if (ShutdownRequested() || BlockchainIntegrityFailed())
+                    return;
+
+                if (!boost::filesystem::is_regular_file(
+                        GetBlockPosFilename(
+                            CDiskBlockPos((int)i, 0), "blk"))) {
+                    AbortBlockchainIntegrity(strprintf(
+                        "Missing intermediate block file blk%05u.dat",
+                        (unsigned int)i));
+                    return;
+                }
+            }
+
+            while (nFile <= highestBlockFile) {
+                boost::this_thread::interruption_point();
+
+                if (ShutdownRequested() || BlockchainIntegrityFailed())
+                    return;
+
+                CDiskBlockPos pos(nFile, 0);
+
+                if (!boost::filesystem::is_regular_file(
+                        GetBlockPosFilename(pos, "blk"))) {
+                    AbortBlockchainIntegrity(strprintf(
+                        "Required reindex block file missing: blk%05u.dat",
+                        (unsigned int)nFile));
+                    return;
+                }
+
+                FILE* file = OpenBlockFile(pos, true);
+
+                if (!file) {
+                    AbortBlockchainIntegrity(strprintf(
+                        "Cannot open reindex block file blk%05u.dat",
+                        (unsigned int)nFile));
+                    return;
+                }
+
+                LogPrintf("Reindexing block file blk%05u.dat...\n",
+                    (unsigned int)nFile);
+
+                LoadExternalBlockFile(file, &pos);
+
+                if (ShutdownRequested() || BlockchainIntegrityFailed())
+                    return;
+
+                nFile++;
+            }
+
+            LOCK(cs_main);
+
+            if (ShutdownRequested() || BlockchainIntegrityFailed())
+                return;
+
+            if (!CheckReindexPendingBlocks())
+                return;
+
+            if (chainActive.Genesis() == NULL ||
+                chainActive.Genesis()->GetBlockHash() !=
+                    Params().HashGenesisBlock()) {
+                AbortBlockchainIntegrity(
+                    "Reindex incomplete: active genesis block missing");
+                return;
+            }
+
+            if (!FlushStateToDisk()) {
+                AbortBlockchainIntegrity(
+                    "Reindex completion persistence failed");
+                return;
+            }
+
+            if (ShutdownRequested() || BlockchainIntegrityFailed())
+                return;
+
+            if (!pblocktree->WriteReindexing(false)) {
+                AbortBlockchainIntegrity(
+                    "Failed to clear persistent reindex marker");
+                return;
+            }
+
+            fReindex = false;
+            LogPrintf("Reindexing finished\n");
+
+        } catch (const boost::thread_interrupted&) {
+            throw;
+        } catch (const std::exception& e) {
+            AbortBlockchainIntegrity(strprintf(
+                "Reindex system failure: %s", e.what()));
+            return;
         }
-        pblocktree->WriteReindexing(false);
-        fReindex = false;
-        LogPrintf("Reindexing finished\n");
-        // To avoid ending up in a situation without genesis block, re-try initializing (no-op if reindexing worked):
-        InitBlockIndex();
     }
 
     // hardcoded $DATADIR/bootstrap.dat
@@ -607,6 +742,10 @@ void ThreadImport(std::vector<boost::filesystem::path> vImportFiles)
             boost::filesystem::path pathBootstrapOld = GetDataDir() / "bootstrap.dat.old";
             LogPrintf("Importing bootstrap.dat...\n");
             LoadExternalBlockFile(file);
+
+            if (ShutdownRequested() || BlockchainIntegrityFailed())
+                return;
+
             RenameOver(pathBootstrap, pathBootstrapOld);
         } else {
             LogPrintf("Warning: Could not open bootstrap file %s\n", pathBootstrap.string());
@@ -615,11 +754,17 @@ void ThreadImport(std::vector<boost::filesystem::path> vImportFiles)
 
     // -loadblock=
     BOOST_FOREACH (boost::filesystem::path& path, vImportFiles) {
+        if (ShutdownRequested() || BlockchainIntegrityFailed())
+            return;
+
         FILE* file = fopen(path.string().c_str(), "rb");
         if (file) {
             CImportingNow imp;
             LogPrintf("Importing blocks file %s...\n", path.string());
             LoadExternalBlockFile(file);
+
+            if (ShutdownRequested() || BlockchainIntegrityFailed())
+                return;
         } else {
             LogPrintf("Warning: Could not open blocks file %s\n", path.string());
         }
@@ -1328,8 +1473,20 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
                 pcoinscatcher = new CCoinsViewErrorCatcher(pcoinsdbview);
                 pcoinsTip = new CCoinsViewCache(pcoinscatcher);
 
-                if (fReindex)
-                    pblocktree->WriteReindexing(true);
+                if (fReindex) {
+                    try {
+                        if (!pblocktree->WriteReindexing(true)) {
+                            AbortBlockchainIntegrity(
+                                "Failed to persist reindex startup marker");
+                            return false;
+                        }
+                    } catch (const std::exception& e) {
+                        AbortBlockchainIntegrity(strprintf(
+                            "Failed to persist reindex startup marker: %s",
+                            e.what()));
+                        return false;
+                    }
+                }
 
                 // Fibercoin: load previous sessions sporks if we have them.
                 uiInterface.InitMessage(_("Loading sporks..."));

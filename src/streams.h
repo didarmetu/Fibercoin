@@ -440,6 +440,10 @@ protected:
         if (readNow == 0)
             return false;
         size_t read = fread((void*)&vchBuf[pos], 1, readNow, src);
+        if (ferror(src))
+            throw std::ios_base::failure(
+                "CBufferedFile::Fill : fread failed");
+
         if (read == 0) {
             throw std::ios_base::failure(feof(src) ? "CBufferedFile::Fill : end of file" : "CBufferedFile::Fill : fread failed");
         } else {
@@ -467,6 +471,12 @@ public:
             ::fclose(src);
             src = NULL;
         }
+    }
+
+    // Distinguish physical I/O failures from normal EOF.
+    bool HasReadError() const
+    {
+        return src != NULL && ferror(src) != 0;
     }
 
     // check whether we're at the end of the source file

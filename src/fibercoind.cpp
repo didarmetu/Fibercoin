@@ -183,7 +183,9 @@ bool AppInit(int argc, char* argv[])
     }
     Shutdown();
 
-    return fRet;
+    // A fatal blockchain integrity failure must not be
+    // reported as a successful daemon exit.
+    return fRet && !BlockchainIntegrityFailed();
 }
 
 int main(int argc, char* argv[])

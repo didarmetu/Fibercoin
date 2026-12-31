@@ -98,10 +98,12 @@ bool CBlockTreeDB::WriteLastBlockFile(int nFile)
 
 bool CBlockTreeDB::WriteReindexing(bool fReindexing)
 {
+    // Persist reindex state synchronously so an interrupted
+    // rebuild cannot silently lose its recovery marker.
     if (fReindexing)
-        return Write('R', '1');
+        return Write('R', '1', true);
     else
-        return Erase('R');
+        return Erase('R', true);
 }
 
 bool CBlockTreeDB::ReadReindexing(bool& fReindexing)
