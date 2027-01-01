@@ -294,7 +294,7 @@ For server deployments:
 The active Fibercoin Linux release workflows are:
 
     .github/workflows/ubuntu-18.04-build.yml
-    .github/workflows/ubuntu-build.yml
-    .github/workflows/ubuntu-26.04-build.yml
+    .github/workflows/ubuntu-24-build.yml
+    .github/workflows/ubuntu-26-build.yml
 
 These workflows are the authoritative references for the Ubuntu 18.04, Ubuntu 24.04, and Ubuntu 26.04 release builds.

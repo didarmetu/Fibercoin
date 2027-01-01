@@ -15,9 +15,9 @@ The active Fibercoin release builds use GitHub Actions.
 Current release workflows include:
 
     .github/workflows/ubuntu-18.04-build.yml
-    .github/workflows/ubuntu-build.yml
-    .github/workflows/ubuntu-26.04-build.yml
-    .github/workflows/windows-build.yml
+    .github/workflows/ubuntu-24-build.yml
+    .github/workflows/ubuntu-26-build.yml
+    .github/workflows/windows-11-build.yml
     .github/workflows/macos-build.yml
 
 See:

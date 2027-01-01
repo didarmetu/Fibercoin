@@ -99,9 +99,9 @@ For the v2.0.2.6 preparation branch:
 The active workflows are:
 
     .github/workflows/ubuntu-18.04-build.yml
-    .github/workflows/ubuntu-build.yml
-    .github/workflows/ubuntu-26.04-build.yml
-    .github/workflows/windows-build.yml
+    .github/workflows/ubuntu-24-build.yml
+    .github/workflows/ubuntu-26-build.yml
+    .github/workflows/windows-11-build.yml
     .github/workflows/macos-build.yml
 
 They can run automatically on the configured branch or manually through GitHub Actions using `workflow_dispatch`.
