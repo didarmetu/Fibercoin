@@ -155,6 +155,7 @@ jobs:
           fi
 
       - name: Run blockchain recovery integration tests
+        id: recovery_tests
         if: ${{ !cancelled() && steps.compilation.outcome == 'success' }}
         shell: bash
         run: |
@@ -204,6 +205,42 @@ jobs:
           name: fibercoin-ubuntu-24.04-diagnostics
           path: diagnostics/
           if-no-files-found: warn
+
+      - name: Create isolated VPS testing artifact
+        if: ${{ !cancelled() && steps.compilation.outcome == 'success' && steps.integrity_tests.outcome == 'success' && steps.recovery_tests.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DEST="fibercoin-isolated-testing"
+
+          mkdir -p "$DEST/bin"
+
+          cp src/fibercoind "$DEST/bin/"
+          cp src/fibercoin-cli "$DEST/bin/"
+
+          git rev-parse HEAD > "$DEST/commit.txt"
+
+          echo "ISOLATED TESTING ONLY - NOT APPROVED FOR PRODUCTION" > "$DEST/TESTING-ONLY.txt"
+
+          (
+            cd "$DEST"
+            sha256sum bin/fibercoind bin/fibercoin-cli > SHA256SUMS
+          )
+
+          tar -czf fibercoin-isolated-testing.tar.gz "$DEST"
+
+          sha256sum fibercoin-isolated-testing.tar.gz > fibercoin-isolated-testing.tar.gz.sha256
+
+      - name: Upload isolated VPS testing artifact
+        if: ${{ !cancelled() && steps.compilation.outcome == 'success' && steps.integrity_tests.outcome == 'success' && steps.recovery_tests.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: fibercoin-isolated-testing
+          path: |
+            fibercoin-isolated-testing.tar.gz
+            fibercoin-isolated-testing.tar.gz.sha256
+          if-no-files-found: error
 
       - name: Create Ubuntu package
         shell: bash
