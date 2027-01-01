@@ -48,7 +48,7 @@ class BlockchainRecoveryTests(unittest.TestCase):
                 "-server=0",
                 "-listen=0",
                 "-connect=0",
-                "-dnsseed=0",
+                "-dnsseed=0", "-discover=0", "-upnp=0",
                 "-disablewallet",
                 "-printtoconsole",
                 *extra
@@ -75,7 +75,7 @@ class BlockchainRecoveryTests(unittest.TestCase):
             proc = subprocess.Popen(
                 [str(DAEMON), "-datadir=" + str(self.data),
                  "-daemon=0", "-server=0", "-listen=0", "-connect=0",
-                 "-dnsseed=0", "-listenonion=0", "-disablewallet",
+                 "-dnsseed=0", "-discover=0", "-upnp=0", "-listenonion=0", "-disablewallet",
                  "-printtoconsole", *extra],
                 stdout=console, stderr=subprocess.STDOUT)
             try:
@@ -106,8 +106,8 @@ class BlockchainRecoveryTests(unittest.TestCase):
         ).hexdigest()
 
     def prepare_interrupted_recovery(self):
-        self.pending.write_text(
-            "Blockchain reconstruction in progress\n"
+        self.pending.write_bytes(
+            b"Blockchain reconstruction in progress\n"
         )
 
         self.marker.write_text(
@@ -145,7 +145,7 @@ class BlockchainRecoveryTests(unittest.TestCase):
         # Simulate a crash after removing the integrity marker but before
         # committing the final completion journal removal.
         evidence = self.prepare_interrupted_recovery()
-        self.pending.write_text("Verified recovery completion pending\n")
+        self.pending.write_bytes(b"Verified recovery completion pending\n")
         self.marker.unlink()
         before = self.digest(evidence)
         status, output = self.run_daemon()
@@ -247,6 +247,192 @@ class BlockchainRecoveryTests(unittest.TestCase):
         self.assertEqual(self.digest(wallet), before)
         self.assertFalse((self.archive / "wallet.dat").exists())
         self.assertTrue(self.marker.is_file())
+
+    def test_versioned_reconstruction_resumes_partial_move(self):
+        evidence = self.prepare_interrupted_recovery()
+        before = self.digest(evidence)
+
+        chainstate = self.data / "chainstate"
+        chainstate.mkdir()
+
+        state = chainstate / "original-state.dat"
+        state.write_bytes(b"preserved chainstate evidence")
+        state_before = self.digest(state)
+
+        self.pending.write_bytes(
+            b"FBC-RECONSTRUCTION-V2:110\n"
+        )
+
+        self.wait_for_restricted_startup()
+
+        self.assertEqual(self.digest(evidence), before)
+        self.assertEqual(
+            self.digest(
+                self.archive / "chainstate" / state.name
+            ),
+            state_before
+        )
+        self.assertFalse(self.pending.exists())
+        self.assertTrue(self.marker.is_file())
+
+    def test_versioned_reconstruction_rejects_missing_evidence(self):
+        evidence = self.prepare_interrupted_recovery()
+        before = self.digest(evidence)
+
+        self.pending.write_bytes(
+            b"FBC-RECONSTRUCTION-V2:110\n"
+        )
+
+        status, output = self.run_daemon()
+
+        self.assertNotEqual(status, 0)
+        self.assertIn(
+            "Reconstruction inventory mismatch", output
+        )
+        self.assertTrue(self.pending.is_file())
+        self.assertTrue(self.marker.is_file())
+        self.assertEqual(self.digest(evidence), before)
+
+    def test_versioned_reconstruction_rejects_conflicting_storage(self):
+        evidence = self.prepare_interrupted_recovery()
+        before = self.digest(evidence)
+
+        blocks = self.data / "blocks"
+        blocks.mkdir()
+
+        duplicate = blocks / "blk00000.dat"
+        duplicate.write_bytes(b"conflicting block evidence")
+        duplicate_before = self.digest(duplicate)
+
+        self.pending.write_bytes(
+            b"FBC-RECONSTRUCTION-V2:100\n"
+        )
+
+        status, output = self.run_daemon()
+
+        self.assertNotEqual(status, 0)
+        self.assertIn(
+            "Reconstruction inventory mismatch", output
+        )
+        self.assertEqual(self.digest(evidence), before)
+        self.assertEqual(
+            self.digest(duplicate), duplicate_before
+        )
+        self.assertTrue(self.pending.is_file())
+        self.assertTrue(self.marker.is_file())
+
+    def test_versioned_reconstruction_rejects_invalid_inventory(self):
+        evidence = self.prepare_interrupted_recovery()
+        before = self.digest(evidence)
+
+        self.pending.write_bytes(
+            b"FBC-RECONSTRUCTION-V2:1X0\n"
+        )
+
+        status, output = self.run_daemon()
+
+        self.assertNotEqual(status, 0)
+        self.assertIn(
+            "Invalid reconstruction inventory", output
+        )
+        self.assertEqual(self.digest(evidence), before)
+        self.assertTrue(self.pending.is_file())
+        self.assertTrue(self.marker.is_file())
+
+    def test_interrupted_completion_resumes_restricted_verification(self):
+        self.marker.write_text("Synthetic integrity failure\n")
+
+        blocks = self.data / "blocks"
+        blocks.mkdir()
+
+        evidence = blocks / "blk00000.dat"
+        evidence.write_bytes(b"original blockchain evidence")
+        before = self.digest(evidence)
+
+        self.wait_for_restricted_startup()
+
+        archived = self.archive / "blocks" / evidence.name
+
+        self.pending.write_bytes(
+            b"Verified recovery completion pending\n"
+        )
+        self.marker.unlink()
+
+        self.wait_for_restricted_startup()
+
+        self.assertTrue(self.marker.is_file())
+        self.assertFalse(self.pending.exists())
+        self.assertEqual(self.digest(archived), before)
+
+    def test_interrupted_completion_respects_disabled_recovery(self):
+        self.marker.write_text("Synthetic integrity failure\n")
+
+        blocks = self.data / "blocks"
+        blocks.mkdir()
+
+        evidence = blocks / "blk00000.dat"
+        evidence.write_bytes(b"original blockchain evidence")
+        before = self.digest(evidence)
+
+        self.wait_for_restricted_startup()
+
+        archived = self.archive / "blocks" / evidence.name
+
+        self.pending.write_bytes(
+            b"Verified recovery completion pending\n"
+        )
+
+        self.marker.unlink()
+
+        status, output = self.run_daemon("-autorecovery=0")
+
+        self.assertNotEqual(status, 0)
+        self.assertIn(
+            "Interrupted recovery completion requires verification",
+            output
+        )
+
+        self.assertTrue(self.pending.is_file())
+        self.assertEqual(self.digest(archived), before)
+
+    def test_versioned_reconstruction_missing_original_storage(self):
+        self.marker.write_text("Synthetic integrity failure\n")
+
+        self.pending.write_bytes(
+            b"FBC-RECONSTRUCTION-V2:110\n"
+        )
+
+        status, output = self.run_daemon()
+
+        self.assertNotEqual(status, 0)
+        self.assertIn(
+            "Reconstruction inventory mismatch",
+            output
+        )
+
+        self.assertTrue(self.marker.is_file())
+        self.assertTrue(self.pending.is_file())
+        self.assertFalse(self.archive.exists())
+
+    def test_versioned_reconstruction_respects_disabled_recovery(self):
+        evidence = self.prepare_interrupted_recovery()
+        before = self.digest(evidence)
+
+        self.pending.write_bytes(
+            b"FBC-RECONSTRUCTION-V2:100\n"
+        )
+
+        status, output = self.run_daemon("-autorecovery=0")
+
+        self.assertNotEqual(status, 0)
+        self.assertIn(
+            "Interrupted reconstruction requires recovery authorization",
+            output
+        )
+
+        self.assertTrue(self.marker.is_file())
+        self.assertTrue(self.pending.is_file())
+        self.assertEqual(self.digest(evidence), before)
 
     def test_existing_archive_preserved(self):
         self.archive.mkdir()

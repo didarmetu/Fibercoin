@@ -1,4 +1,11 @@
 
+#ifdef WIN32
+#include <io.h>
+#include <fcntl.h>
+#include <stdint.h>
+#endif
+
+
 #ifndef WIN32
 #include <fcntl.h>
 #include <unistd.h>
@@ -716,6 +723,35 @@ bool TryCreateDirectory(const boost::filesystem::path& p)
 }
 
 
+// Recovery checkpoint, not a Windows directory fsync.
+// Windows recovery relies on checked file persistence,
+// checked filesystem transitions and startup verification.
+bool CheckRecoveryDirectory(
+    const boost::filesystem::path& directory)
+{
+#ifdef WIN32
+    const std::wstring path =
+        boost::filesystem::absolute(directory).wstring();
+
+    const DWORD attributes =
+        GetFileAttributesW(path.c_str());
+
+    if (attributes == INVALID_FILE_ATTRIBUTES ||
+        !(attributes & FILE_ATTRIBUTE_DIRECTORY) ||
+        (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        return false;
+
+    wchar_t root[32768];
+
+    if (!GetVolumePathNameW(path.c_str(), root, 32768))
+        return false;
+
+    return GetDriveTypeW(root) == DRIVE_FIXED;
+#else
+    return CommitStorageDirectory(directory);
+#endif
+}
+
 bool CommitStorageDirectory(
     const boost::filesystem::path& directory)
 {
@@ -798,6 +834,184 @@ bool FileCommit(FILE* fileout)
     return fsync(fileno(fileout)) == 0;
 #endif
 #endif
+}
+
+
+// Publish a complete journal before any recovery transition.
+// The caller must hold the data directory lock.
+FILE* OpenRecoveryMarker(
+    const boost::filesystem::path& path)
+{
+#ifdef WIN32
+    HANDLE handle = CreateFileW(
+        path.wstring().c_str(),
+        FILE_APPEND_DATA | GENERIC_WRITE,
+        FILE_SHARE_READ,
+        NULL,
+        OPEN_ALWAYS,
+        FILE_FLAG_OPEN_REPARSE_POINT |
+        FILE_FLAG_WRITE_THROUGH,
+        NULL);
+
+    if (handle == INVALID_HANDLE_VALUE)
+        return NULL;
+
+    BY_HANDLE_FILE_INFORMATION info;
+
+    if (!GetFileInformationByHandle(handle, &info) ||
+        (info.dwFileAttributes &
+            (FILE_ATTRIBUTE_REPARSE_POINT |
+             FILE_ATTRIBUTE_DIRECTORY)) ||
+        GetFileType(handle) != FILE_TYPE_DISK) {
+        CloseHandle(handle);
+        return NULL;
+    }
+
+    const int fd = _open_osfhandle(
+        reinterpret_cast<intptr_t>(handle),
+        _O_WRONLY | _O_APPEND | _O_BINARY);
+
+    if (fd < 0) {
+        CloseHandle(handle);
+        return NULL;
+    }
+
+    FILE* file = _fdopen(fd, "ab");
+
+    if (!file)
+        _close(fd);
+
+    return file;
+#else
+    int flags = O_WRONLY | O_APPEND | O_CREAT | O_NONBLOCK;
+
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#else
+    return NULL;
+#endif
+
+    const int fd = open(
+        path.string().c_str(), flags, 0600);
+
+    if (fd < 0)
+        return NULL;
+
+    struct stat info;
+
+    if (fstat(fd, &info) != 0 ||
+        !S_ISREG(info.st_mode)) {
+        close(fd);
+        return NULL;
+    }
+
+    FILE* file = fdopen(fd, "ab");
+
+    if (!file)
+        close(fd);
+
+    return file;
+#endif
+}
+
+bool PublishRecoveryJournal(
+    const boost::filesystem::path& destination,
+    const std::string& record)
+{
+    try {
+        if (record.empty() ||
+            boost::filesystem::symlink_status(destination).type() !=
+                boost::filesystem::file_not_found)
+            return false;
+
+        const boost::filesystem::path temporary =
+            destination.parent_path() /
+            boost::filesystem::unique_path(
+                "recovery-journal-%%%%%%%%%%%%%%%%.tmp");
+
+#ifdef WIN32
+        HANDLE handle = CreateFileW(
+            temporary.wstring().c_str(),
+            GENERIC_WRITE,
+            0,
+            NULL,
+            CREATE_NEW,
+            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_WRITE_THROUGH,
+            NULL);
+
+        if (handle == INVALID_HANDLE_VALUE)
+            return false;
+
+        const int fd = _open_osfhandle(
+            reinterpret_cast<intptr_t>(handle),
+            _O_WRONLY | _O_BINARY);
+
+        if (fd < 0) {
+            CloseHandle(handle);
+            return false;
+        }
+
+        FILE* file = _fdopen(fd, "wb");
+
+        if (!file) {
+            _close(fd);
+            return false;
+        }
+#else
+        const int fd = open(
+            temporary.string().c_str(),
+            O_WRONLY | O_CREAT | O_EXCL, 0600);
+
+        if (fd < 0)
+            return false;
+
+        FILE* file = fdopen(fd, "wb");
+
+        if (!file) {
+            close(fd);
+            return false;
+        }
+#endif
+
+        if (!file)
+            return false;
+
+        const bool written =
+            fwrite(record.data(), 1, record.size(), file) ==
+                record.size();
+
+        const bool committed = FileCommit(file);
+        const bool streamOK = ferror(file) == 0;
+        const bool closed = fclose(file) == 0;
+
+        if (!written || !committed || !streamOK || !closed)
+            return false;
+
+#ifdef WIN32
+        if (!MoveFileExW(
+                temporary.wstring().c_str(),
+                destination.wstring().c_str(),
+                MOVEFILE_WRITE_THROUGH))
+            return false;
+#else
+        // Publish without replacing an existing journal.
+        if (link(temporary.string().c_str(),
+                 destination.string().c_str()) != 0)
+            return false;
+
+        if (unlink(temporary.string().c_str()) != 0)
+            return false;
+#endif
+
+        return CheckRecoveryDirectory(
+            destination.parent_path());
+
+    } catch (const std::exception& e) {
+        LogPrintf(
+            "Recovery journal publication failed: %s\n",
+            e.what());
+        return false;
+    }
 }
 
 bool TruncateFile(FILE* file, unsigned int length)

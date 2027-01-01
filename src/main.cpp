@@ -4309,7 +4309,7 @@ static bool PersistBlockchainIntegrityFailure(
             return false;
 
         // Append rather than replace existing failure evidence.
-        FILE* file = fopen(marker.string().c_str(), "ab");
+        FILE* file = OpenRecoveryMarker(marker);
 
         if (!file)
             return false;
@@ -4338,10 +4338,10 @@ static bool PersistBlockchainIntegrityFailure(
             !streamOK || !closed)
             return false;
 
-        if (!CommitStorageDirectory(dataDir)) {
+        if (!CheckRecoveryDirectory(dataDir)) {
             LogPrintf(
                 "Blockchain integrity marker written, "
-                "but directory durability not confirmed\n");
+                "but recovery directory checkpoint failed\n");
 
             return false;
         }
@@ -4849,27 +4849,17 @@ static bool CompleteBlockchainRecovery(std::string& strError)
             return false;
         }
 
-        if (!CommitStorageDirectory(dataDir)) {
-            strError = "Recovery directory durability unavailable";
+        if (!CheckRecoveryDirectory(dataDir)) {
+            strError = "Recovery directory checkpoint failed";
             return false;
         }
 
         // Keep a durable fail-closed journal until marker removal is
         // committed. A crash between the two removals must not authorize
         // an ordinary startup with an uncertain recovery transition.
-        FILE* journal = fopen(pending.string().c_str(), "wb");
-        if (!journal) {
-            strError = "Cannot create recovery completion journal";
-            return false;
-        }
-        const char record[] = "Verified recovery completion pending\n";
-        const bool written = fwrite(record, 1, sizeof(record) - 1,
-                                    journal) == sizeof(record) - 1;
-        const bool committed = FileCommit(journal);
-        const bool streamOK = ferror(journal) == 0;
-        const bool closed = fclose(journal) == 0;
-        if (!written || !committed || !streamOK || !closed ||
-            !CommitStorageDirectory(dataDir)) {
+        if (!PublishRecoveryJournal(
+                pending,
+                "Verified recovery completion pending\n")) {
             strError = "Cannot persist recovery completion journal";
             markerLock.unlock();
             return AbortBlockchainIntegrity(strError);
@@ -4881,8 +4871,8 @@ static bool CompleteBlockchainRecovery(std::string& strError)
             return AbortBlockchainIntegrity(strError);
         }
 
-        if (!CommitStorageDirectory(dataDir)) {
-            strError = "Recovery marker removal not durable";
+        if (!CheckRecoveryDirectory(dataDir)) {
+            strError = "Recovery marker removal checkpoint failed";
             markerLock.unlock();
             return AbortBlockchainIntegrity(strError);
         }
@@ -4895,8 +4885,14 @@ static bool CompleteBlockchainRecovery(std::string& strError)
         }
 
         if (!boost::filesystem::remove(pending) ||
-            !CommitStorageDirectory(dataDir)) {
+            !CheckRecoveryDirectory(dataDir)) {
             strError = "Cannot finalize recovery completion journal";
+            markerLock.unlock();
+            return AbortBlockchainIntegrity(strError);
+        }
+
+        if (ShutdownRequested()) {
+            strError = "Shutdown requested during recovery completion";
             markerLock.unlock();
             return AbortBlockchainIntegrity(strError);
         }
@@ -4961,8 +4957,8 @@ void ThreadBlockchainRecoveryVerification()
     if (!BlockchainRecoveryRequired())
         return;
 
-    if (!CommitStorageDirectory(GetDataDir())) {
-        LogPrintf("Recovery durability unavailable; financial restrictions retained\n");
+    if (!CheckRecoveryDirectory(GetDataDir())) {
+        LogPrintf("Recovery checkpoint failed; financial restrictions retained\n");
         return;
     }
 

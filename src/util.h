@@ -102,6 +102,15 @@ static inline bool error(const char* format)
 void PrintExceptionContinue(std::exception* pex, const char* pszThread);
 void ParseParameters(int argc, const char* const argv[]);
 bool FileCommit(FILE* fileout);
+FILE* OpenRecoveryMarker(
+    const boost::filesystem::path& path);
+
+bool PublishRecoveryJournal(
+    const boost::filesystem::path& destination,
+    const std::string& record);
+bool CheckRecoveryDirectory(
+    const boost::filesystem::path& directory);
+
 bool CommitStorageDirectory(
     const boost::filesystem::path& directory);
 bool TruncateFile(FILE* file, unsigned int length);

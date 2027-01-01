@@ -1,3 +1,5 @@
+#include <boost/filesystem/fstream.hpp>
+#include <fstream>
 #include <cstdlib>
 #include <boost/filesystem.hpp>
 #include <cstdio>
@@ -293,6 +295,162 @@ BOOST_AUTO_TEST_CASE(storage_range_boundaries)
     BOOST_CHECK(
         !IsUnusedStorageRange(
             file.get(), 1, 0xffffffffffffffffULL));
+}
+
+BOOST_AUTO_TEST_CASE(storage_recovery_journal_publication)
+{
+    const boost::filesystem::path directory =
+        boost::filesystem::temp_directory_path() /
+        boost::filesystem::unique_path("fbc-journal-%%%%%%%%");
+
+    BOOST_REQUIRE(
+        boost::filesystem::create_directory(directory));
+
+    const boost::filesystem::path journal =
+        directory / "reconstruction.pending";
+
+    const std::string original =
+        "FBC-RECONSTRUCTION-V2:110\n";
+
+    const bool published =
+        PublishRecoveryJournal(journal, original);
+
+    // A failed durability check must not authorize recovery.
+    // Windows volume synchronization may require elevation.
+    if (!published) {
+        boost::filesystem::remove_all(directory);
+        BOOST_FAIL("Recovery journal publication failed");
+        return;
+    }
+
+    BOOST_CHECK(
+        boost::filesystem::is_regular_file(journal));
+
+    BOOST_CHECK_EQUAL(
+        boost::filesystem::file_size(journal),
+        original.size());
+
+    BOOST_CHECK(!PublishRecoveryJournal(
+        journal, "replacement must be rejected\n"));
+
+    boost::filesystem::ifstream input(
+        journal, std::ios::binary);
+
+    std::string actual(original.size(), '\0');
+
+    BOOST_CHECK(
+        input.read(&actual[0], actual.size()).good());
+
+    BOOST_CHECK_EQUAL(actual, original);
+
+    input.close();
+
+    boost::filesystem::remove_all(directory);
+}
+
+BOOST_AUTO_TEST_CASE(storage_recovery_marker_append)
+{
+    const boost::filesystem::path directory =
+        boost::filesystem::temp_directory_path() /
+        boost::filesystem::unique_path("fbc-marker-%%%%%%%%");
+
+    BOOST_REQUIRE(
+        boost::filesystem::create_directory(directory));
+
+    const boost::filesystem::path marker =
+        directory / "blockchain-integrity.failed";
+
+    const std::string first = "original failure\n";
+    const std::string second = "additional failure\n";
+
+    FILE* file = OpenRecoveryMarker(marker);
+    BOOST_REQUIRE(file != NULL);
+
+    BOOST_CHECK_EQUAL(
+        fwrite(first.data(), 1, first.size(), file),
+        first.size());
+
+    BOOST_CHECK(FileCommit(file));
+    BOOST_CHECK_EQUAL(fclose(file), 0);
+
+    file = OpenRecoveryMarker(marker);
+    BOOST_REQUIRE(file != NULL);
+
+    BOOST_CHECK_EQUAL(
+        fwrite(second.data(), 1, second.size(), file),
+        second.size());
+
+    BOOST_CHECK(FileCommit(file));
+    BOOST_CHECK_EQUAL(fclose(file), 0);
+
+    boost::filesystem::ifstream input(
+        marker, std::ios::binary);
+
+    const std::string expected = first + second;
+    std::string actual(expected.size(), '\0');
+
+    BOOST_CHECK(
+        input.read(&actual[0], actual.size()).good());
+
+    BOOST_CHECK_EQUAL(actual, expected);
+    BOOST_CHECK_EQUAL(
+        boost::filesystem::file_size(marker),
+        expected.size());
+
+    input.close();
+
+    boost::filesystem::remove_all(directory);
+}
+
+BOOST_AUTO_TEST_CASE(storage_recovery_marker_rejects_directory)
+{
+    const boost::filesystem::path directory =
+        boost::filesystem::temp_directory_path() /
+        boost::filesystem::unique_path("fbc-marker-%%%%%%%%");
+
+    BOOST_REQUIRE(
+        boost::filesystem::create_directory(directory));
+
+    FILE* file = OpenRecoveryMarker(directory);
+
+    BOOST_CHECK(file == NULL);
+
+    if (file)
+        fclose(file);
+
+    BOOST_CHECK(
+        boost::filesystem::is_directory(directory));
+
+    boost::filesystem::remove_all(directory);
+}
+
+BOOST_AUTO_TEST_CASE(storage_recovery_directory_checkpoint)
+{
+    const boost::filesystem::path directory =
+        GetTempPath() /
+        boost::filesystem::unique_path(
+            "fibercoin-checkpoint-%%%%%%%%");
+
+    BOOST_REQUIRE(
+        boost::filesystem::create_directory(directory));
+
+    BOOST_CHECK(CheckRecoveryDirectory(directory));
+
+    BOOST_CHECK(!CheckRecoveryDirectory(
+        directory / "missing"));
+
+    const boost::filesystem::path file =
+        directory / "ordinary-file";
+
+    FILE* stream = OpenRecoveryMarker(file);
+    BOOST_REQUIRE(stream != NULL);
+
+    BOOST_CHECK(FileCommit(stream));
+    BOOST_CHECK_EQUAL(fclose(stream), 0);
+
+    BOOST_CHECK(!CheckRecoveryDirectory(file));
+
+    boost::filesystem::remove_all(directory);
 }
 
 BOOST_AUTO_TEST_CASE(storage_null_handle)

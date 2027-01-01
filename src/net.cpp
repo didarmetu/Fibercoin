@@ -762,6 +762,7 @@ int CNetMessage::readData(const char* pch, unsigned int nBytes)
 
 // requires LOCK(cs_vSend)
 extern bool BlockchainIntegrityFailed();
+extern bool ShutdownRequested();
 extern std::mutex& BlockchainPublicationMutex();
 
 void SocketSendData(CNode* pnode)
@@ -777,7 +778,8 @@ void SocketSendData(CNode* pnode)
             // Never transmit another byte after an integrity failure.
             std::lock_guard<std::mutex> publicationLock(
                 BlockchainPublicationMutex());
-            if (BlockchainIntegrityFailed())
+            if (BlockchainIntegrityFailed() ||
+                ShutdownRequested())
                 break;
             nBytes = send(pnode->hSocket, &data[pnode->nSendOffset],
                           data.size() - pnode->nSendOffset,
@@ -2245,7 +2247,8 @@ void CNode::EndMessage() UNLOCK_FUNCTION(cs_vSend)
     // block and control messages. During restricted recovery only the
     // financial subset is blocked, so synchronization can proceed.
     publicationLock.lock();
-    if (BlockchainIntegrityFailed()) {
+    if (BlockchainIntegrityFailed() ||
+        ShutdownRequested()) {
         publicationLock.unlock();
         AbortMessage();
         return;

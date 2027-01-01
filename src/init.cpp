@@ -1,3 +1,5 @@
+#include <atomic>
+#include <boost/filesystem/fstream.hpp>
 // Copyright (c) 2009-2010 Satoshi Nakamoto
 // Copyright (c) 2009-2014 The Bitcoin developers
 // Copyright (c) 2014-2015 The Dash developers
@@ -74,7 +76,7 @@ CWallet* pwalletMain = NULL;
 int nWalletBackups = 10;
 #endif
 volatile bool fFeeEstimatesInitialized = false;
-volatile bool fRestartRequested = false; // true: restart false: shutdown
+std::atomic<bool> fRestartRequested(false); // true: restart false: shutdown
 extern std::list<uint256> listAccCheckpointsNoDB;
 
 #if ENABLE_ZMQ
@@ -131,7 +133,11 @@ CClientUIInterface uiInterface;
 // shutdown thing.
 //
 
-volatile bool fRequestShutdown = false;
+static_assert(
+    ATOMIC_BOOL_LOCK_FREE == 2,
+    "Shutdown signal handling requires lock-free atomic bool");
+
+std::atomic<bool> fRequestShutdown(false);
 
 void StartShutdown()
 {
@@ -1147,6 +1153,9 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
     // This process now owns the network data directory.
     EnableBlockchainIntegrityMarker();
 
+
+
+
     if (!InitializeBlockchainRecoveryState())
         return InitError(
             "Cannot determine blockchain recovery state");
@@ -1155,11 +1164,316 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
         const boost::filesystem::path pending =
             GetDataDir() / "blockchain-reconstruction.pending";
 
-        if (boost::filesystem::symlink_status(pending).type()
-                != boost::filesystem::file_not_found)
-            return InitError(
-                "Interrupted blockchain reconstruction detected; "
-                "preserved storage requires recovery review");
+        const boost::filesystem::file_status pendingStatus =
+            boost::filesystem::symlink_status(pending);
+
+        if (pendingStatus.type() !=
+                boost::filesystem::file_not_found) {
+
+            if (pendingStatus.type() !=
+                    boost::filesystem::regular_file)
+                return InitError(
+                    "Unsafe blockchain reconstruction journal");
+
+            const boost::filesystem::path dataDir =
+                GetDataDir();
+
+            const boost::filesystem::path archive =
+                dataDir / "blockchain-recovery-archive";
+
+            const boost::filesystem::path marker =
+                dataDir / "blockchain-integrity.failed";
+
+            const std::string reconstructionRecord =
+                "Blockchain reconstruction in progress\n";
+
+            const std::string completionRecord =
+                "Verified recovery completion pending\n";
+
+            const uint64_t journalSize =
+                boost::filesystem::file_size(pending);
+
+            const std::string inventoryPrefix =
+                "FBC-RECONSTRUCTION-V2:";
+
+            if (journalSize != reconstructionRecord.size() &&
+                journalSize != completionRecord.size() &&
+                journalSize != inventoryPrefix.size() + 4)
+                return InitError(
+                    "Interrupted blockchain reconstruction detected; "
+                    "unknown recovery journal");
+
+            boost::filesystem::ifstream recoveryJournal(
+                pending, std::ios::binary);
+
+            std::string recoveryRecord(journalSize, '\0');
+
+            if (!recoveryJournal.read(
+                    &recoveryRecord[0], recoveryRecord.size()))
+                return InitError(
+                    "Cannot read reconstruction journal");
+
+            recoveryJournal.close();
+
+            if (recoveryRecord.compare(
+                    0, inventoryPrefix.size(),
+                    inventoryPrefix) == 0) {
+
+                if (!BlockchainRecoveryRequired() ||
+                    !GetBoolArg("-autorecovery", true) ||
+                    GetBoolArg("-resync", false) ||
+                    GetBoolArg("-reindex", false))
+                    return InitError(
+                        "Interrupted reconstruction requires recovery authorization");
+
+                const std::string inventory =
+                    recoveryRecord.substr(inventoryPrefix.size());
+
+                if (inventory.size() != 4 ||
+                    inventory[3] != '\n' ||
+                    inventory.substr(0, 3).find_first_not_of("01") !=
+                        std::string::npos)
+                    return InitError(
+                        "Invalid reconstruction inventory");
+
+                if (!CheckRecoveryDirectory(dataDir))
+                    return InitError(
+                        "Recovery directory checkpoint unavailable");
+
+                const boost::filesystem::file_status archiveStatus =
+                    boost::filesystem::symlink_status(archive);
+
+                if (archiveStatus.type() !=
+                        boost::filesystem::directory_file &&
+                    archiveStatus.type() !=
+                        boost::filesystem::file_not_found)
+                    return InitError(
+                        "Unsafe reconstruction archive");
+
+                const char* names[] = {
+                    "blocks", "chainstate", "sporks"
+                };
+
+                // Validate the complete inventory before moving anything.
+                for (unsigned int n = 0; n < 3; ++n) {
+                    const boost::filesystem::file_status src =
+                        boost::filesystem::symlink_status(
+                            dataDir / names[n]);
+
+                    const boost::filesystem::file_status dst =
+                        boost::filesystem::symlink_status(
+                            archive / names[n]);
+
+                    if ((src.type() != boost::filesystem::directory_file &&
+                         src.type() != boost::filesystem::file_not_found) ||
+                        (dst.type() != boost::filesystem::directory_file &&
+                         dst.type() != boost::filesystem::file_not_found))
+                        return InitError(
+                            "Unsafe reconstruction inventory entry");
+
+                    const int present =
+                        (src.type() == boost::filesystem::directory_file ? 1 : 0) +
+                        (dst.type() == boost::filesystem::directory_file ? 1 : 0);
+
+                    if (present != (inventory[n] == '1' ? 1 : 0))
+                        return InitError(
+                            "Reconstruction inventory mismatch");
+                }
+
+                if (archiveStatus.type() ==
+                        boost::filesystem::file_not_found) {
+                    if (!boost::filesystem::create_directory(archive) ||
+                        !CheckRecoveryDirectory(dataDir))
+                        return InitError(
+                            "Cannot restore reconstruction archive");
+                }
+
+                for (unsigned int n = 0; n < 3; ++n) {
+                    if (ShutdownRequested())
+                        return false;
+
+                    const boost::filesystem::path source =
+                        dataDir / names[n];
+
+                    const boost::filesystem::path destination =
+                        archive / names[n];
+
+                    if (inventory[n] == '1' &&
+                        boost::filesystem::exists(source)) {
+
+                        if (!MoveRecoveryDirectory(source, destination) ||
+                            !CheckRecoveryDirectory(archive) ||
+                            !CheckRecoveryDirectory(dataDir))
+                            return InitError(
+                                "Cannot resume reconstruction movement");
+                    }
+                }
+
+                if (!CheckRecoveryDirectory(archive) ||
+                    !CheckRecoveryDirectory(dataDir))
+                    return InitError(
+                        "Cannot synchronize resumed reconstruction");
+
+                if (!boost::filesystem::remove(pending) ||
+                    !CheckRecoveryDirectory(dataDir))
+                    return InitError(
+                        "Cannot finalize resumed reconstruction");
+
+                LogPrintf(
+                    "Interrupted reconstruction resumed; "
+                    "financial restrictions retained\n");
+
+            } else {
+            if (recoveryRecord == reconstructionRecord) {
+                // Do not resume a transition without persistent
+                // recovery authorization.
+                if (!BlockchainRecoveryRequired() ||
+                    !GetBoolArg("-autorecovery", true) ||
+                    GetBoolArg("-resync", false) ||
+                    GetBoolArg("-reindex", false))
+                    return InitError(
+                        "Interrupted blockchain reconstruction detected; "
+                        "recovery authorization requires review");
+
+                // Retain the existing durability requirement.
+                if (!CheckRecoveryDirectory(dataDir))
+                    return InitError(
+                        "Recovery directory checkpoint unavailable");
+
+                const boost::filesystem::file_status archiveStatus =
+                    boost::filesystem::symlink_status(archive);
+
+                if (archiveStatus.type() !=
+                        boost::filesystem::directory_file)
+                    return InitError(
+                        "Interrupted blockchain reconstruction detected; "
+                        "recovery archive requires review");
+
+                const char* names[] = {
+                    "blocks", "chainstate", "sporks"
+                };
+
+                // Validate every directory before moving anything.
+                for (const char* name : names) {
+                    const boost::filesystem::path source =
+                        dataDir / name;
+                    const boost::filesystem::path destination =
+                        archive / name;
+
+                    const boost::filesystem::file_status src =
+                        boost::filesystem::symlink_status(source);
+                    const boost::filesystem::file_status dst =
+                        boost::filesystem::symlink_status(destination);
+
+                    if ((src.type() != boost::filesystem::file_not_found &&
+                         src.type() != boost::filesystem::directory_file) ||
+                        (dst.type() != boost::filesystem::file_not_found &&
+                         dst.type() != boost::filesystem::directory_file))
+                        return InitError(
+                            "Unsafe interrupted reconstruction directory");
+
+                    if (src.type() == boost::filesystem::directory_file &&
+                        dst.type() == boost::filesystem::directory_file)
+                        return InitError(
+                            "Ambiguous interrupted reconstruction storage");
+                }
+
+                // The legacy journal does not record which directories
+                // originally existed. Do not infer that missing evidence
+                // is safe or that an incomplete move has finished.
+                return InitError(
+                    "Interrupted blockchain reconstruction detected; "
+                    "legacy journal requires recovery review");
+            }
+
+            const std::string expected = completionRecord;
+
+            if (boost::filesystem::file_size(pending) !=
+                    expected.size())
+                return InitError(
+                    "Interrupted blockchain reconstruction detected; "
+                    "preserved storage requires recovery review");
+
+            boost::filesystem::ifstream journal(
+                pending, std::ios::binary);
+
+            std::string record(expected.size(), '\0');
+
+            if (!journal.read(&record[0], record.size()) ||
+                record != expected)
+                return InitError(
+                    "Interrupted blockchain reconstruction detected; "
+                    "preserved storage requires recovery review");
+
+            journal.close();
+
+            if (boost::filesystem::symlink_status(archive).type() !=
+                    boost::filesystem::directory_file ||
+                boost::filesystem::symlink_status(
+                    dataDir / "blocks").type() !=
+                    boost::filesystem::directory_file ||
+                boost::filesystem::symlink_status(
+                    dataDir / "chainstate").type() !=
+                    boost::filesystem::directory_file)
+                return InitError(
+                    "Interrupted blockchain reconstruction detected; "
+                    "recovery storage requires review");
+
+            if (!GetBoolArg("-autorecovery", true) ||
+                GetBoolArg("-resync", false) ||
+                GetBoolArg("-reindex", false))
+                return InitError(
+                    "Interrupted recovery completion requires verification");
+
+            const boost::filesystem::file_status markerStatus =
+                boost::filesystem::symlink_status(marker);
+
+            if (markerStatus.type() !=
+                    boost::filesystem::file_not_found &&
+                markerStatus.type() !=
+                    boost::filesystem::regular_file)
+                return InitError(
+                    "Unsafe recovery completion marker");
+
+            // Re-establish persistent financial restrictions
+            // before removing the interrupted completion journal.
+            FILE* recovery = OpenRecoveryMarker(marker);
+
+            if (!recovery)
+                return InitError(
+                    "Cannot restore recovery marker");
+
+            const char reason[] =
+                "Interrupted recovery completion requires revalidation\n";
+
+            const bool written =
+                fwrite(reason, 1, sizeof(reason) - 1, recovery) ==
+                    sizeof(reason) - 1;
+
+            const bool committed = FileCommit(recovery);
+            const bool streamOK = ferror(recovery) == 0;
+            const bool closed = fclose(recovery) == 0;
+
+            if (!written || !committed || !streamOK || !closed ||
+                !CheckRecoveryDirectory(dataDir))
+                return InitError(
+                    "Cannot persist restored recovery restrictions");
+
+            if (!InitializeBlockchainRecoveryState() ||
+                !BlockchainRecoveryRequired())
+                return InitError(
+                    "Cannot restore restricted recovery state");
+
+            if (!boost::filesystem::remove(pending) ||
+                !CheckRecoveryDirectory(dataDir))
+                return InitError(
+                    "Cannot finalize recovery restart transition");
+
+            LogPrintf(
+                "Interrupted recovery completion resumed; "
+                "financial restrictions retained pending verification\n");
+            }
+        }
 
     } catch (const std::exception& e) {
         return InitError(strprintf(
@@ -1607,38 +1921,16 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
                 return InitError(
                     "Unsafe reconstruction recovery marker");
 
-            if (!CommitStorageDirectory(dataDir))
+            if (!CheckRecoveryDirectory(dataDir))
                 return InitError(
-                    "Recovery directory synchronization unavailable (Windows requires local volume flush access)");
+                    "Recovery directory checkpoint unavailable (Windows requires local volume flush access)");
 
-            FILE* journal = fopen(
-                pending.string().c_str(), "wb");
-
-            if (!journal)
-                return InitError(
-                    "Cannot create reconstruction journal");
-
-            const char record[] =
-                "Blockchain reconstruction in progress\n";
-
-            const bool written =
-                fwrite(record, 1, sizeof(record) - 1, journal) ==
-                    sizeof(record) - 1;
-
-            const bool committed = FileCommit(journal);
-            const bool streamOK = ferror(journal) == 0;
-            const bool closed = fclose(journal) == 0;
-
-            if (!written || !committed || !streamOK || !closed ||
-                !CommitStorageDirectory(dataDir))
-                return InitError(
-                    "Cannot persist reconstruction journal");
-
+            // Persist recovery authorization before the journal.
+            // An interrupted journal creation must remain restricted.
             const boost::filesystem::path marker =
                 dataDir / "blockchain-integrity.failed";
 
-            FILE* recovery = fopen(
-                marker.string().c_str(), "ab");
+            FILE* recovery = OpenRecoveryMarker(marker);
 
             if (!recovery)
                 return InitError(
@@ -1657,7 +1949,7 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
 
             if (!markerWritten || !markerCommitted ||
                 !markerStreamOK || !markerClosed ||
-                !CommitStorageDirectory(dataDir))
+                !CheckRecoveryDirectory(dataDir))
                 return InitError(
                     "Cannot persist reconstruction recovery state");
 
@@ -1665,11 +1957,24 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
                 return InitError(
                     "Cannot activate restricted recovery state");
 
+            std::string record = "FBC-RECONSTRUCTION-V2:";
+
+            for (const char* name : names) {
+                record += boost::filesystem::exists(
+                    dataDir / name) ? '1' : '0';
+            }
+
+            record += '\n';
+
+            if (!PublishRecoveryJournal(pending, record))
+                return InitError(
+                    "Cannot persist reconstruction journal");
+
             if (!boost::filesystem::create_directory(archive))
                 return InitError(
                     "Cannot create blockchain recovery archive");
 
-            if (!CommitStorageDirectory(dataDir))
+            if (!CheckRecoveryDirectory(dataDir))
                 return InitError(
                     "Cannot synchronize recovery archive directory");
 
@@ -1686,8 +1991,8 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
                 if (!MoveRecoveryDirectory(source, destination))
                     return InitError("Cannot preserve blockchain recovery directory");
 
-                if (!CommitStorageDirectory(archive) ||
-                    !CommitStorageDirectory(dataDir))
+                if (!CheckRecoveryDirectory(archive) ||
+                    !CheckRecoveryDirectory(dataDir))
                     return InitError(
                         "Recovery directory synchronization failed");
 
@@ -1697,7 +2002,7 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
             }
 
             if (!boost::filesystem::remove(pending) ||
-                !CommitStorageDirectory(dataDir))
+                !CheckRecoveryDirectory(dataDir))
                 return InitError(
                     "Cannot finalize reconstruction transition");
 
@@ -1845,7 +2150,22 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
 
                 uiInterface.InitMessage(_("Verifying blocks..."));
 
-                if (!CVerifyDB().VerifyDB(pcoinsdbview, GetArg("-checklevel", 4), GetArg("-checkblocks", 100))) {
+#ifdef WIN32
+                // Windows uses recoverable blockchain storage rather
+                // than privileged directory metadata synchronization.
+                const int recoveryCheckLevel = 4;
+                const int recoveryCheckDepth = 0;
+#else
+                const int recoveryCheckLevel =
+                    GetArg("-checklevel", 4);
+                const int recoveryCheckDepth =
+                    GetArg("-checkblocks", 100);
+#endif
+
+                if (!CVerifyDB().VerifyDB(
+                        pcoinsdbview,
+                        recoveryCheckLevel,
+                        recoveryCheckDepth)) {
                     strLoadError = _("Corrupted block database detected");
                     break;
                 }
