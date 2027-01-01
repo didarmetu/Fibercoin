@@ -158,7 +158,7 @@ bool PaymentRequestPlus::getMerchant(X509_STORE* certStore, QString& merchant, u
             int error = X509_STORE_CTX_get_error(store_ctx);
             throw SSLVerifyError(X509_verify_cert_error_string(error));
         }
-        const X509_NAME* certname = X509_get_subject_name(signing_cert);
+        auto* certname = X509_get_subject_name(signing_cert);
 
         // Valid cert; check signature:
         payments::PaymentRequest rcopy(paymentRequest); // Copy

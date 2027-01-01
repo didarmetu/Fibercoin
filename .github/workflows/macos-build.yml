@@ -36,8 +36,15 @@ jobs:
       - name: Install dependencies
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
         run: |
           set -euo pipefail
+
+          # Resolve stale Python links on disposable CI runners.
+          if brew list --versions python@3.15 >/dev/null 2>&1; then
+            brew link --overwrite python@3.15
+          fi
 
           brew install \
             autoconf \
@@ -128,12 +135,53 @@ jobs:
       - name: Configure
         run: |
           ./configure \
-            --disable-tests \
+            --enable-tests \
             --with-gui=qt5 \
             --with-qtdbus=no \
             --with-boost="$(brew --prefix boost)" \
             --with-boost-libdir="$(brew --prefix boost)/lib" \
             --with-miniupnpc
+
+      - name: Verify OpenSSL dependency consistency
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "========== OPENSSL VERSION =========="
+
+          OPENSSL_PREFIX="$(brew --prefix openssl@3)"
+
+          "$OPENSSL_PREFIX/bin/openssl" version
+
+          for PACKAGE in libssl libcrypto
+          do
+            VERSION="$(pkg-config --modversion "$PACKAGE")"
+            PREFIX="$(pkg-config --variable=prefix "$PACKAGE")"
+
+            echo "$PACKAGE version: $VERSION"
+            echo "$PACKAGE prefix: $PREFIX"
+
+            case "$VERSION" in
+              3.*) ;;
+              *)
+                echo "::error::Unexpected OpenSSL version"
+                exit 1
+                ;;
+            esac
+          done
+
+          echo "========== CONFIGURED OPENSSL FLAGS =========="
+
+          grep -E '^(SSL|CRYPTO)_(CFLAGS|LIBS)=' config.log
+
+          if grep -E '^(SSL|CRYPTO)_(CFLAGS|LIBS)=' config.log |
+             grep -q 'openssl@4'
+          then
+            echo "::error::OpenSSL 4 selected during configuration"
+            exit 1
+          fi
+
+          echo "PASS: OpenSSL 3 configuration verified"
 
       - name: Compile all targets and collect diagnostics
         id: compile
@@ -158,6 +206,32 @@ jobs:
       - name: Stop after compile failure
         if: steps.compile.outputs.status != '0'
         run: exit 1
+
+      - name: Run dedicated blockchain integrity tests
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          src/test/test_fibercoin \
+            --run_test=util_tests \
+            --log_level=test_suite
+
+      - name: Run automated regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          export QT_QPA_PLATFORM=offscreen
+
+          make check
+
+      - name: Run blockchain recovery integration tests
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          FIBERCOIND="$PWD/src/fibercoind" \
+            python3 contrib/tests/blockchain_recovery.py
 
       - name: Show compiled architectures
         run: |

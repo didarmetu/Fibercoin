@@ -1,3 +1,4 @@
+#include <boost/version.hpp>
 // Copyright (c) 2012-2013 The Bitcoin Core developers
 // Distributed under the MIT/X11 software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
@@ -45,6 +46,18 @@ UniValue CallRPC(string args)
     }
 }
 
+
+
+// Preserve compatibility with both legacy and modern Boost.Asio.
+static boost::asio::ip::address ParseTestIPAddress(
+    const char* address)
+{
+#if BOOST_VERSION >= 106600
+    return boost::asio::ip::make_address(address);
+#else
+    return boost::asio::ip::address::from_string(address);
+#endif
+}
 
 BOOST_AUTO_TEST_SUITE(rpc_tests)
 
@@ -183,17 +196,17 @@ BOOST_AUTO_TEST_CASE(json_parse_errors)
 BOOST_AUTO_TEST_CASE(rpc_boostasiotocnetaddr)
 {
     // Check IPv4 addresses
-    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(boost::asio::ip::address::from_string("1.2.3.4")).ToString(), "1.2.3.4");
-    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(boost::asio::ip::address::from_string("127.0.0.1")).ToString(), "127.0.0.1");
+    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(ParseTestIPAddress("1.2.3.4")).ToString(), "1.2.3.4");
+    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(ParseTestIPAddress("127.0.0.1")).ToString(), "127.0.0.1");
     // Check IPv6 addresses
-    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(boost::asio::ip::address::from_string("::")).ToString(), "::");
-    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(boost::asio::ip::address::from_string("::1")).ToString(), "::1");
-    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(boost::asio::ip::address::from_string("123:4567:89ab:cdef:123:4567:89ab:cdef")).ToString(),
+    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(ParseTestIPAddress("::")).ToString(), "::");
+    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(ParseTestIPAddress("::1")).ToString(), "::1");
+    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(ParseTestIPAddress("123:4567:89ab:cdef:123:4567:89ab:cdef")).ToString(),
                                          "123:4567:89ab:cdef:123:4567:89ab:cdef");
     // v4 compatible must be interpreted as IPv4
-    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(boost::asio::ip::address::from_string("::0:127.0.0.1")).ToString(), "127.0.0.1");
+    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(ParseTestIPAddress("::0:127.0.0.1")).ToString(), "127.0.0.1");
     // v4 mapped must be interpreted as IPv4
-    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(boost::asio::ip::address::from_string("::ffff:127.0.0.1")).ToString(), "127.0.0.1");
+    BOOST_CHECK_EQUAL(BoostAsioToCNetAddr(ParseTestIPAddress("::ffff:127.0.0.1")).ToString(), "127.0.0.1");
 }
 
 BOOST_AUTO_TEST_SUITE_END()
