@@ -223,7 +223,21 @@ jobs:
 
           export QT_QPA_PLATFORM=offscreen
 
-          make check
+          python3 --version
+
+          if make check; then
+            echo "Automated regression tests passed"
+          else
+            if test -f src/test-suite.log; then
+              cat src/test-suite.log
+            fi
+
+            if test -f src/test/bitcoin-util-test.log; then
+              cat src/test/bitcoin-util-test.log
+            fi
+
+            exit 1
+          fi
 
       - name: Run blockchain recovery integration tests
         shell: bash
