@@ -93,13 +93,13 @@ AC_ARG_ENABLE(endomorphism,
     [use_endomorphism=no])
 
 AC_ARG_WITH([field], [AS_HELP_STRING([--with-field=gmp|64bit|64bit_asm|32bit|auto],
-[Specify Field Implementation. Default is auto])],[req_field=$withval], [req_field=auto])
+[Specify Field Implementation. Default is 32bit])],[req_field=$withval], [req_field=32bit])
 
 AC_ARG_WITH([bignum], [AS_HELP_STRING([--with-bignum=gmp|none|auto],
-[Specify Bignum Implementation. Default is auto])],[req_bignum=$withval], [req_bignum=auto])
+[Specify Bignum Implementation. Default is none])],[req_bignum=$withval], [req_bignum=none])
 
 AC_ARG_WITH([scalar], [AS_HELP_STRING([--with-scalar=64bit|32bit|auto],
-[Specify scalar implementation. Default is auto])],[req_scalar=$withval], [req_scalar=auto])
+[Specify scalar implementation. Default is 32bit])],[req_scalar=$withval], [req_scalar=32bit])
 
 AC_CHECK_TYPES([__int128])
 
