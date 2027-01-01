@@ -43,6 +43,37 @@ CService ip(uint32_t i)
 
 BOOST_AUTO_TEST_SUITE(DoS_tests)
 
+BOOST_AUTO_TEST_CASE(DoS_misbehavior_accounting)
+{
+    CNode::ClearBanned();
+
+    CAddress addr(ip(0xa0b0c003));
+    CNode node(INVALID_SOCKET, addr, "", true);
+    node.nVersion = 1;
+
+    CNodeStateStats stats;
+
+    BOOST_REQUIRE(GetNodeStateStats(node.GetId(), stats));
+    BOOST_CHECK_EQUAL(stats.nMisbehavior, 0);
+
+    Misbehaving(node.GetId(), 50);
+
+    BOOST_REQUIRE(GetNodeStateStats(node.GetId(), stats));
+    BOOST_CHECK_EQUAL(stats.nMisbehavior, 50);
+
+    Misbehaving(node.GetId(), 50);
+
+    BOOST_REQUIRE(GetNodeStateStats(node.GetId(), stats));
+    BOOST_CHECK_EQUAL(stats.nMisbehavior, 100);
+
+    Misbehaving(node.GetId(), 0);
+
+    BOOST_REQUIRE(GetNodeStateStats(node.GetId(), stats));
+    BOOST_CHECK_EQUAL(stats.nMisbehavior, 100);
+
+    CNode::ClearBanned();
+}
+
 BOOST_AUTO_TEST_CASE(DoS_banning)
 {
     CNode::ClearBanned();
