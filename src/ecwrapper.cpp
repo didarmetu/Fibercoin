@@ -216,35 +216,175 @@ bool CECKey::SetPubKey(const unsigned char* pubkey, size_t size)
     return o2i_ECPublicKey(&pkey, &pubkey, size) != NULL;
 }
 
-bool CECKey::Verify(const uint256& hash, const std::vector<unsigned char>& vchSig)
+// Historical DER parsing adapted from Bitcoin Core v0.12.1
+// (MIT license). Strict DER policy remains in the script interpreter.
+static bool ParseHistoricalDER(
+    const unsigned char* input,
+    size_t inputlen,
+    ECDSA_SIG* sig)
+{
+    size_t rpos, rlen, spos, slen;
+    size_t pos = 0;
+    size_t lenbyte;
+
+    /* Sequence tag byte */
+    if (pos == inputlen || input[pos] != 0x30) {
+        return 0;
+    }
+    pos++;
+
+    /* Sequence length bytes */
+    if (pos == inputlen) {
+        return 0;
+    }
+    lenbyte = input[pos++];
+    if (lenbyte & 0x80) {
+        lenbyte -= 0x80;
+        if (lenbyte > inputlen - pos) {
+            return 0;
+        }
+        pos += lenbyte;
+    }
+
+    /* Integer tag byte for R */
+    if (pos == inputlen || input[pos] != 0x02) {
+        return 0;
+    }
+    pos++;
+
+    /* Integer length for R */
+    if (pos == inputlen) {
+        return 0;
+    }
+    lenbyte = input[pos++];
+    if (lenbyte & 0x80) {
+        lenbyte -= 0x80;
+        if (lenbyte > inputlen - pos) {
+            return 0;
+        }
+        while (lenbyte > 0 && input[pos] == 0) {
+            pos++;
+            lenbyte--;
+        }
+        if (lenbyte >= sizeof(size_t)) {
+            return 0;
+        }
+        rlen = 0;
+        while (lenbyte > 0) {
+            rlen = (rlen << 8) + input[pos];
+            pos++;
+            lenbyte--;
+        }
+    } else {
+        rlen = lenbyte;
+    }
+    if (rlen > inputlen - pos) {
+        return 0;
+    }
+    rpos = pos;
+    pos += rlen;
+
+    /* Integer tag byte for S */
+    if (pos == inputlen || input[pos] != 0x02) {
+        return 0;
+    }
+    pos++;
+
+    /* Integer length for S */
+    if (pos == inputlen) {
+        return 0;
+    }
+    lenbyte = input[pos++];
+    if (lenbyte & 0x80) {
+        lenbyte -= 0x80;
+        if (lenbyte > inputlen - pos) {
+            return 0;
+        }
+        while (lenbyte > 0 && input[pos] == 0) {
+            pos++;
+            lenbyte--;
+        }
+        if (lenbyte >= sizeof(size_t)) {
+            return 0;
+        }
+        slen = 0;
+        while (lenbyte > 0) {
+            slen = (slen << 8) + input[pos];
+            pos++;
+            lenbyte--;
+        }
+    } else {
+        slen = lenbyte;
+    }
+    if (slen > inputlen - pos) {
+        return 0;
+    }
+    spos = pos;
+    pos += slen;
+
+
+    while (rlen > 0 && input[rpos] == 0) {
+        rlen--;
+        rpos++;
+    }
+
+    while (slen > 0 && input[spos] == 0) {
+        slen--;
+        spos++;
+    }
+
+    // Reject zero or oversized scalar values.
+    if (rlen == 0 || slen == 0 ||
+        rlen > 32 || slen > 32)
+        return false;
+
+    BIGNUM* r = BN_bin2bn(input + rpos, rlen, NULL);
+    BIGNUM* t = BN_bin2bn(input + spos, slen, NULL);
+
+    if (!r || !t || !SetECDSASigValues(sig, r, t)) {
+        BN_free(r);
+        BN_free(t);
+        return false;
+    }
+
+    return true;
+}
+
+bool CECKey::Verify(
+    const uint256& hash,
+    const std::vector<unsigned char>& vchSig)
 {
     if (vchSig.empty())
         return false;
 
-    // New versions of OpenSSL will reject non-canonical DER signatures. de/re-serialize first.
-    unsigned char* norm_der = NULL;
-    ECDSA_SIG* norm_sig = ECDSA_SIG_new();
     const unsigned char* sigptr = &vchSig[0];
-    assert(norm_sig);
-    if (d2i_ECDSA_SIG(&norm_sig, &sigptr, vchSig.size()) == NULL) {
-        /* As of OpenSSL 1.0.0p d2i_ECDSA_SIG frees and nulls the pointer on
-         * error. But OpenSSL's own use of this function redundantly frees the
-         * result. As ECDSA_SIG_free(NULL) is a no-op, and in the absence of a
-         * clear contract for the function behaving the same way is more
-         * conservative.
-         */
-        ECDSA_SIG_free(norm_sig);
-        return false;
-    }
-    int derlen = i2d_ECDSA_SIG(norm_sig, &norm_der);
-    ECDSA_SIG_free(norm_sig);
-    if (derlen <= 0)
-        return false;
 
-    // -1 = error, 0 = bad sig, 1 = good
-    bool ret = ECDSA_verify(0, (unsigned char*)&hash, sizeof(hash), norm_der, derlen, pkey) == 1;
-    OPENSSL_free(norm_der);
-    return ret;
+    ECDSA_SIG* sig = d2i_ECDSA_SIG(
+        NULL, &sigptr, vchSig.size());
+
+    if (sig == NULL) {
+        sig = ECDSA_SIG_new();
+
+        if (sig == NULL)
+            return false;
+
+        if (!ParseHistoricalDER(
+                &vchSig[0], vchSig.size(), sig)) {
+            ECDSA_SIG_free(sig);
+            return false;
+        }
+    }
+
+    // OpenSSL still performs mathematical ECDSA verification.
+    const bool valid = ECDSA_do_verify(
+        (const unsigned char*)&hash,
+        sizeof(hash),
+        sig,
+        pkey) == 1;
+
+    ECDSA_SIG_free(sig);
+
+    return valid;
 }
 
 bool CECKey::Recover(const uint256& hash, const unsigned char* p64, int rec)
