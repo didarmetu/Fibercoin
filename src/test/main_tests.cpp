@@ -6,24 +6,36 @@
 
 #include "primitives/transaction.h"
 #include "main.h"
+#include "chainparams.h"
 
 #include <boost/test/unit_test.hpp>
 
 BOOST_AUTO_TEST_SUITE(main_tests)
 
-CAmount nMoneySupplyPoWEnd = 500000 * COIN;
-
 BOOST_AUTO_TEST_CASE(subsidy_limit_test)
 {
-    CAmount nSum = 0;
-    for (int nHeight = 0; nHeight < 1; nHeight += 1) {
-        /* premine in block 1 (500,001 FBC) */
-        CAmount nSubsidy = GetBlockValue(nHeight);
-        BOOST_CHECK(nSubsidy <= 500000 * COIN);
-        nSum += nSubsidy;
-    }
+    LOCK(cs_main);
 
-    BOOST_CHECK(nSum == 50000000000000ULL);
+    BOOST_REQUIRE(chainActive.Tip() != NULL);
+
+    const CAmount supply =
+        chainActive.Tip()->nMoneySupply;
+
+    const CAmount maximum = Params().MaxMoneyOut();
+    const CAmount scheduled = 2100000 * COIN;
+
+    CAmount expected = scheduled;
+
+    if (supply >= maximum)
+        expected = 0;
+    else if (scheduled > maximum - supply)
+        expected = maximum - supply;
+
+    const CAmount subsidy = GetBlockValue(0);
+
+    BOOST_CHECK_EQUAL(subsidy, expected);
+    BOOST_CHECK(subsidy >= 0);
+    BOOST_CHECK(subsidy <= scheduled);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

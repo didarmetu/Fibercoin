@@ -2,6 +2,12 @@ name: Ubuntu 24.04 Build
 
 on:
   workflow_dispatch:
+    inputs:
+      historical_baseline:
+        description: Run historical regression comparison
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -375,6 +381,7 @@ jobs:
           if-no-files-found: error
 
   historical_baseline:
+    if: ${{ inputs.historical_baseline }}
     name: Historical baseline 8500cfe
     runs-on: ubuntu-24.04
 
