@@ -1,6 +1,9 @@
 name: Windows 11 x86-64 Build
 
 on:
+  push:
+    branches:
+      - dev-v2.0.2.7
   workflow_dispatch:
 
 jobs:
