@@ -118,13 +118,26 @@ jobs:
             2>&1 | tee diagnostics/configure.log
 
       - name: Compile
+        id: compilation
         shell: bash
         run: |
           set -o pipefail
           make -j"$(nproc)" V=1 2>&1 | tee diagnostics/build.log
 
+      - name: Run dedicated blockchain integrity tests
+        id: integrity_tests
+        shell: bash
+        run: |
+          set -o pipefail
+
+          src/test/test_fibercoin \
+            "--run_test=util_tests/storage_*,util_tests/recovery_directory_move_preserves_evidence,util_tests/restricted_publication_and_resume" \
+            --log_level=test_suite \
+            2>&1 | tee diagnostics/integrity-tests.log
+
       - name: Run automated regression tests
         id: regression_tests
+        if: ${{ !cancelled() && steps.compilation.outcome == 'success' }}
         shell: bash
         run: |
           set -o pipefail
@@ -142,7 +155,7 @@ jobs:
           fi
 
       - name: Run blockchain recovery integration tests
-        if: ${{ !cancelled() && (steps.regression_tests.outcome == 'success' || steps.regression_tests.outcome == 'failure') }}
+        if: ${{ !cancelled() && steps.compilation.outcome == 'success' }}
         shell: bash
         run: |
           set -o pipefail
@@ -158,9 +171,7 @@ jobs:
 
           mkdir -p diagnostics/test-details
 
-          find src -type f \\
-            \\( -name 'test-suite.log' -o -name '*.log' -o -name '*.trs' \\) \\
-            -exec cp --parents {} diagnostics/test-details/ \\;
+          find src -type f \( -name '*.log' -o -name '*.trs' \) -exec cp --parents {} diagnostics/test-details/ \;
 
           if test -f src/test-suite.log; then
             cp src/test-suite.log diagnostics/test-suite.log
