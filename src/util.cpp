@@ -660,6 +660,32 @@ void CreatePidFile(const boost::filesystem::path& path, pid_t pid)
 }
 #endif
 
+// Recovery must never replace an existing evidence directory.
+bool MoveRecoveryDirectory(const boost::filesystem::path& source,
+                           const boost::filesystem::path& destination)
+{
+    if (boost::filesystem::symlink_status(source).type() !=
+            boost::filesystem::directory_file ||
+        boost::filesystem::symlink_status(destination).type() !=
+            boost::filesystem::file_not_found)
+        return false;
+#ifdef WIN32
+    // No COPY_ALLOWED or REPLACE_EXISTING: preserve the original on failure.
+    const DWORD attributes = GetFileAttributesW(source.wstring().c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES ||
+        (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        return false;
+    return MoveFileExW(source.wstring().c_str(),
+                       destination.wstring().c_str(),
+                       MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    // The data directory lock excludes other Fibercoin writers.
+    boost::system::error_code ec;
+    boost::filesystem::rename(source, destination, ec);
+    return !ec;
+#endif
+}
+
 bool RenameOver(boost::filesystem::path src, boost::filesystem::path dest)
 {
 #ifdef WIN32
@@ -694,9 +720,36 @@ bool CommitStorageDirectory(
     const boost::filesystem::path& directory)
 {
 #ifdef WIN32
-    // Directory durability requires a separate Windows
-    // implementation. Do not report unsupported success.
-    return false;
+    // Windows does not expose a portable directory fsync. Flush the
+    // containing local volume instead; this requires volume access rights.
+    // Never treat an unsupported or denied flush as durable success.
+    const std::wstring path = boost::filesystem::absolute(directory).wstring();
+    const DWORD attributes = GetFileAttributesW(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES ||
+        !(attributes & FILE_ATTRIBUTE_DIRECTORY) ||
+        (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        return false;
+
+    wchar_t root[32768];
+    wchar_t volume[32768];
+    if (!GetVolumePathNameW(path.c_str(), root, 32768) ||
+        GetDriveTypeW(root) != DRIVE_FIXED ||
+        !GetVolumeNameForVolumeMountPointW(root, volume, 32768))
+        return false;
+
+    std::wstring device(volume);
+    if (device.empty() || device.back() != L'\\')
+        return false;
+    device.pop_back();
+
+    HANDLE handle = CreateFileW(device.c_str(), GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (handle == INVALID_HANDLE_VALUE)
+        return false;
+
+    const bool flushed = FlushFileBuffers(handle) != 0;
+    const bool closed = CloseHandle(handle) != 0;
+    return flushed && closed;
 #else
     int flags = O_RDONLY;
 
@@ -784,6 +837,64 @@ int RaiseFileDescriptorLimit(int nMinFD)
  * this function tries to make a particular range of a file allocated (corresponding to disk space)
  * Returns false on failure and never shrinks existing file contents.
  */
+
+bool IsUnusedStorageRange(
+    FILE* file, uint64_t start, uint64_t length)
+{
+    if (file == NULL ||
+        length == 0 ||
+        start > 0x7fffffffULL ||
+        length > 0x7fffffffULL - start)
+        return false;
+
+    if (fseek(file, 0, SEEK_END) != 0)
+        return false;
+
+    const long end = ftell(file);
+
+    if (end < 0 || ferror(file))
+        return false;
+
+    const uint64_t physicalSize =
+        static_cast<uint64_t>(end);
+
+    if (start > physicalSize)
+        return false;
+
+    if (start == physicalSize)
+        return true;
+
+    uint64_t remaining = length;
+
+    if (remaining > physicalSize - start)
+        remaining = physicalSize - start;
+
+    if (fseek(file, static_cast<long>(start), SEEK_SET) != 0)
+        return false;
+
+    unsigned char buffer[16384];
+
+    while (remaining > 0) {
+        const size_t count =
+            remaining < sizeof(buffer)
+                ? static_cast<size_t>(remaining)
+                : sizeof(buffer);
+
+        if (fread(buffer, 1, count, file) != count ||
+            ferror(file))
+            return false;
+
+        for (size_t i = 0; i < count; ++i) {
+            if (buffer[i] != 0)
+                return false;
+        }
+
+        remaining -= count;
+    }
+
+    return true;
+}
+
 bool AllocateFileRange(
     FILE* file, unsigned int offset, unsigned int length)
 {

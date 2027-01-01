@@ -106,7 +106,11 @@ bool CommitStorageDirectory(
     const boost::filesystem::path& directory);
 bool TruncateFile(FILE* file, unsigned int length);
 int RaiseFileDescriptorLimit(int nMinFD);
+bool IsUnusedStorageRange(
+    FILE* file, uint64_t start, uint64_t length);
 bool AllocateFileRange(FILE* file, unsigned int offset, unsigned int length);
+bool MoveRecoveryDirectory(const boost::filesystem::path& source,
+                           const boost::filesystem::path& destination);
 bool RenameOver(boost::filesystem::path src, boost::filesystem::path dest);
 bool TryCreateDirectory(const boost::filesystem::path& p);
 boost::filesystem::path GetDefaultDataDir();

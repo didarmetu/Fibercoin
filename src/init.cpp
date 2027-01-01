@@ -370,7 +370,8 @@ std::string HelpMessage(HelpMessageMode mode)
     strUsage += HelpMessageOpt("-pid=<file>", strprintf(_("Specify pid file (default: %s)"), "fibercoind.pid"));
 #endif
     strUsage += HelpMessageOpt("-reindex", _("Rebuild block chain index from current blk000??.dat files") + " " + _("on startup"));
-    strUsage += HelpMessageOpt("-resync", _("Delete blockchain folders and resync from scratch") + " " + _("on startup"));
+    strUsage += HelpMessageOpt("-resync", _("Preserve blockchain folders in a recovery archive and resync from scratch on startup (requires directory durability support)"));
+    strUsage += HelpMessageOpt("-autorecovery", _("Automatically reconstruct after a persistent integrity failure on supported platforms (default: 1; 0 retains recovery restrictions without automatic reconstruction)"));
 #if !defined(WIN32)
     strUsage += HelpMessageOpt("-sysperms", _("Create new files with system default permissions, instead of umask 077 (only effective with disabled wallet functionality)"));
 #endif
@@ -1456,9 +1457,47 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
     // ********************************************************* Step 7: load block chain
 
 
-    // Preserve existing blockchain evidence during
-    // explicitly authorized reconstruction.
-    if (GetBoolArg("-resync", false)) {
+    // Authorize at most one automatic reconstruction
+    // while preserving all original blockchain evidence.
+    bool automaticReconstruction = false;
+
+    try {
+        const boost::filesystem::path archive =
+            GetDataDir() / "blockchain-recovery-archive";
+
+        const boost::filesystem::file_status archiveStatus =
+            boost::filesystem::symlink_status(archive);
+
+        if (archiveStatus.type() !=
+                boost::filesystem::file_not_found &&
+            archiveStatus.type() !=
+                boost::filesystem::directory_file)
+            return InitError(
+                "Unsafe blockchain recovery archive");
+
+        automaticReconstruction =
+            BlockchainRecoveryRequired() &&
+            GetBoolArg("-autorecovery", true) &&
+            !GetBoolArg("-reindex", false) &&
+            archiveStatus.type() ==
+                boost::filesystem::file_not_found;
+
+    } catch (const std::exception& e) {
+        return InitError(strprintf(
+            "Cannot determine reconstruction authorization: %s",
+            e.what()));
+    }
+
+    const bool reconstruct =
+        GetBoolArg("-resync", false) ||
+        automaticReconstruction;
+
+    if (automaticReconstruction)
+        LogPrintf(
+            "Automatic restricted blockchain reconstruction authorized\n");
+
+    // Preserve existing blockchain evidence.
+    if (reconstruct) {
         try {
             if (GetBoolArg("-reindex", false))
                 return InitError(
@@ -1503,12 +1542,74 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
                         source.string());
             }
 
+            // Reconstruction retains the original files.
+            // Reserve space for an additional blockchain copy.
+            uint64_t requiredSpace = 0;
+
+            for (const char* name : names) {
+                const boost::filesystem::path source =
+                    dataDir / name;
+
+                if (!boost::filesystem::exists(source))
+                    continue;
+
+                boost::filesystem::recursive_directory_iterator end;
+
+                for (boost::filesystem::recursive_directory_iterator
+                         it(source); it != end; ++it) {
+
+                    if (ShutdownRequested())
+                        return false;
+
+                    const boost::filesystem::file_status status =
+                        it->symlink_status();
+
+                    if (status.type() ==
+                            boost::filesystem::directory_file)
+                        continue;
+
+                    if (status.type() !=
+                            boost::filesystem::regular_file)
+                        return InitError(
+                            "Unsafe reconstruction storage entry");
+
+                    const uint64_t size =
+                        boost::filesystem::file_size(it->path());
+
+                    if (size > 0x7fffffffffffffffULL -
+                            requiredSpace)
+                        return InitError(
+                            "Reconstruction storage size overflow");
+
+                    requiredSpace += size;
+                }
+            }
+
+            // Allow additional space for database growth.
+            const uint64_t reserve =
+                256ULL * 1024 * 1024;
+
+            if (!CheckDiskSpace(requiredSpace + reserve))
+                return InitError(
+                    "Insufficient space for preserved blockchain reconstruction");
+
             const boost::filesystem::path pending =
                 dataDir / "blockchain-reconstruction.pending";
 
+            const boost::filesystem::file_status markerStatus =
+                boost::filesystem::symlink_status(
+                    dataDir / "blockchain-integrity.failed");
+
+            if (markerStatus.type() !=
+                    boost::filesystem::file_not_found &&
+                markerStatus.type() !=
+                    boost::filesystem::regular_file)
+                return InitError(
+                    "Unsafe reconstruction recovery marker");
+
             if (!CommitStorageDirectory(dataDir))
                 return InitError(
-                    "Recovery directory synchronization unavailable");
+                    "Recovery directory synchronization unavailable (Windows requires local volume flush access)");
 
             FILE* journal = fopen(
                 pending.string().c_str(), "wb");
@@ -1582,8 +1683,8 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
                 if (!boost::filesystem::exists(source))
                     continue;
 
-                boost::filesystem::rename(
-                    source, destination);
+                if (!MoveRecoveryDirectory(source, destination))
+                    return InitError("Cannot preserve blockchain recovery directory");
 
                 if (!CommitStorageDirectory(archive) ||
                     !CommitStorageDirectory(dataDir))
@@ -1618,8 +1719,16 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
     boost::filesystem::path blocksDir = GetDataDir() / "blocks";
     if (!boost::filesystem::exists(blocksDir)) {
         boost::filesystem::create_directories(blocksDir);
+
+        if (BlockchainRecoveryRequired()) {
+            LogPrintf(
+                "Restricted recovery: legacy block migration skipped\n");
+        }
+
         bool linked = false;
-        for (unsigned int i = 1; i < 10000; i++) {
+        for (unsigned int i = 1;
+             !BlockchainRecoveryRequired() && i < 10000;
+             i++) {
             boost::filesystem::path source = GetDataDir() / strprintf("blk%04u.dat", i);
             if (!boost::filesystem::exists(source)) break;
             boost::filesystem::path dest = blocksDir / strprintf("blk%05u.dat", i - 1);

@@ -40,6 +40,7 @@
 #include <boost/bind.hpp>
 #include <boost/filesystem.hpp>
 #include <boost/thread.hpp>
+#include <mutex>
 
 // Dump addresses to peers.dat every 15 minutes (900s)
 #define DUMP_ADDRESSES_INTERVAL 900
@@ -760,6 +761,9 @@ int CNetMessage::readData(const char* pch, unsigned int nBytes)
 
 
 // requires LOCK(cs_vSend)
+extern bool BlockchainIntegrityFailed();
+extern std::mutex& BlockchainPublicationMutex();
+
 void SocketSendData(CNode* pnode)
 {
     std::deque<CSerializeData>::iterator it = pnode->vSendMsg.begin();
@@ -767,7 +771,18 @@ void SocketSendData(CNode* pnode)
     while (it != pnode->vSendMsg.end()) {
         const CSerializeData& data = *it;
         assert(data.size() > pnode->nSendOffset);
-        int nBytes = send(pnode->hSocket, &data[pnode->nSendOffset], data.size() - pnode->nSendOffset, MSG_NOSIGNAL | MSG_DONTWAIT);
+        int nBytes;
+        {
+            // Same send-lock -> publication-lock order as EndMessage.
+            // Never transmit another byte after an integrity failure.
+            std::lock_guard<std::mutex> publicationLock(
+                BlockchainPublicationMutex());
+            if (BlockchainIntegrityFailed())
+                break;
+            nBytes = send(pnode->hSocket, &data[pnode->nSendOffset],
+                          data.size() - pnode->nSendOffset,
+                          MSG_NOSIGNAL | MSG_DONTWAIT);
+        }
         if (nBytes > 0) {
             pnode->nLastSend = GetTime();
             pnode->nSendBytes += nBytes;
@@ -1817,6 +1832,16 @@ void CExplicitNetCleanup::callCleanup()
     delete tmp; // Stroustrup's gonna kill me for that
 }
 
+extern bool BlockchainFinancialOperationsBlocked();
+extern std::mutex& BlockchainPublicationMutex();
+
+static bool IsRestrictedInventory(const CInv& inv)
+{
+    return inv.type == MSG_TX || inv.type == MSG_TXLOCK_REQUEST ||
+           inv.type == MSG_TXLOCK_VOTE ||
+           (inv.IsMasterNodeType() && inv.type != MSG_SPORK);
+}
+
 void RelayTransaction(const CTransaction& tx)
 {
     CDataStream ss(SER_NETWORK, PROTOCOL_VERSION);
@@ -1827,6 +1852,9 @@ void RelayTransaction(const CTransaction& tx)
 
 void RelayTransaction(const CTransaction& tx, const CDataStream& ss)
 {
+    if (BlockchainFinancialOperationsBlocked())
+        return;
+
     CInv inv(MSG_TX, tx.GetHash());
     {
         LOCK(cs_mapRelay);
@@ -1842,6 +1870,9 @@ void RelayTransaction(const CTransaction& tx, const CDataStream& ss)
     }
     LOCK(cs_vNodes);
     BOOST_FOREACH (CNode* pnode, vNodes) {
+        if (BlockchainFinancialOperationsBlocked())
+            return;
+
         if (!pnode->fRelayTxes)
             continue;
         LOCK(pnode->cs_filter);
@@ -1855,6 +1886,9 @@ void RelayTransaction(const CTransaction& tx, const CDataStream& ss)
 
 void RelayTransactionLockReq(const CTransaction& tx, bool relayToAll)
 {
+    if (BlockchainFinancialOperationsBlocked())
+        return;
+
     CInv inv(MSG_TXLOCK_REQUEST, tx.GetHash());
 
     //broadcast the new lock
@@ -1863,16 +1897,34 @@ void RelayTransactionLockReq(const CTransaction& tx, bool relayToAll)
         if (!relayToAll && !pnode->fRelayTxes)
             continue;
 
+        if (BlockchainFinancialOperationsBlocked())
+            return;
+
         pnode->PushMessage("ix", tx);
     }
 }
 
 void RelayInv(CInv& inv)
 {
+    const bool financial =
+        inv.type == MSG_TX ||
+        inv.type == MSG_TXLOCK_REQUEST ||
+        inv.type == MSG_TXLOCK_VOTE ||
+        inv.type == MSG_MASTERNODE_ANNOUNCE ||
+        inv.type == MSG_MASTERNODE_PING;
+
+    if (financial &&
+        BlockchainFinancialOperationsBlocked())
+        return;
+
     LOCK(cs_vNodes);
     BOOST_FOREACH (CNode* pnode, vNodes){
         if((pnode->nServices==NODE_BLOOM_WITHOUT_MN) && inv.IsMasterNodeType())
             continue;
+        if (financial &&
+            BlockchainFinancialOperationsBlocked())
+            return;
+
         if (pnode->nVersion >= ActiveProtocol())
             pnode->PushInventory(inv);
     }
@@ -2157,8 +2209,10 @@ void CNode::EndMessage() UNLOCK_FUNCTION(cs_vSend)
     if (mapArgs.count("-fuzzmessagestest"))
         Fuzz(GetArg("-fuzzmessagestest", 10));
 
-    if (ssSend.size() == 0)
+    if (ssSend.size() < CMessageHeader::HEADER_SIZE) {
+        AbortMessage();
         return;
+    }
 
     // Set the size
     unsigned int nSize = ssSend.size() - CMessageHeader::HEADER_SIZE;
@@ -2173,9 +2227,53 @@ void CNode::EndMessage() UNLOCK_FUNCTION(cs_vSend)
 
     LogPrint("net", "(%d bytes) peer=%d\n", nSize, id);
 
+    // Serialize final enqueue with integrity failure and recovery completion.
+    // Release the marker lock before optimistic sending, which acquires
+    // it separately. Never acquire a network lock while holding it.
+    CDataStream message(ssSend.begin(), ssSend.begin() + CMessageHeader::HEADER_SIZE,
+                        SER_NETWORK, PROTOCOL_VERSION);
+    CMessageHeader header;
+    message >> header;
+    const std::string command = header.GetCommand();
+    const bool financial = command == "tx" || command == "ix" ||
+        command == "txlvote" || command == "mnb" || command == "mnp" ||
+        command == "mnw" || command == "mprop" || command == "mvote" ||
+        command == "fbs" || command == "fbvote";
+    std::unique_lock<std::mutex> publicationLock(
+        BlockchainPublicationMutex(), std::defer_lock);
+    // All messages must respect a fatal integrity failure, including
+    // block and control messages. During restricted recovery only the
+    // financial subset is blocked, so synchronization can proceed.
+    publicationLock.lock();
+    if (BlockchainIntegrityFailed()) {
+        publicationLock.unlock();
+        AbortMessage();
+        return;
+    }
+    if (financial || command == "inv") {
+        if (BlockchainFinancialOperationsBlocked()) {
+            bool restricted = financial;
+            if (command == "inv") {
+                std::vector<CInv> inventory;
+                CDataStream payload(ssSend.begin() + CMessageHeader::HEADER_SIZE,
+                                    ssSend.end(), SER_NETWORK, PROTOCOL_VERSION);
+                payload >> inventory;
+                for (const CInv& inv : inventory)
+                    restricted = restricted || IsRestrictedInventory(inv);
+            }
+            if (restricted) {
+                publicationLock.unlock();
+                AbortMessage();
+                return;
+            }
+        }
+    }
+
     std::deque<CSerializeData>::iterator it = vSendMsg.insert(vSendMsg.end(), CSerializeData());
     ssSend.GetAndClear(*it);
     nSendSize += (*it).size();
+    if (publicationLock.owns_lock())
+        publicationLock.unlock();
 
     // If write queue empty, attempt "optimistic write"
     if (it == vSendMsg.begin())

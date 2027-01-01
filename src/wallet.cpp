@@ -322,7 +322,11 @@ bool CWallet::ChangeWalletPassphrase(const SecureString& strOldWalletPassphrase,
 void CWallet::SetBestChain(const CBlockLocator& loc)
 {
     CWalletDB walletdb(strWalletFile);
-    walletdb.WriteBestBlock(loc);
+
+    if (!walletdb.WriteBestBlock(loc)) {
+        AbortBlockchainIntegrity(
+            "Failed to persist wallet best-block locator");
+    }
 }
 
 bool CWallet::SetMinVersion(enum WalletFeature nVersion, CWalletDB* pwalletdbIn, bool fExplicit)
@@ -613,11 +617,11 @@ int64_t CWallet::IncOrderPosNext(CWalletDB* pwalletdb)
 {
     AssertLockHeld(cs_wallet); // nOrderPosNext
     int64_t nRet = nOrderPosNext++;
-    if (pwalletdb) {
-        pwalletdb->WriteOrderPosNext(nOrderPosNext);
-    } else {
-        CWalletDB(strWalletFile).WriteOrderPosNext(nOrderPosNext);
-    }
+    const bool written = pwalletdb
+        ? pwalletdb->WriteOrderPosNext(nOrderPosNext)
+        : CWalletDB(strWalletFile).WriteOrderPosNext(nOrderPosNext);
+    if (!written && BlockchainRecoveryRequired())
+        AbortBlockchainIntegrity("Wallet order position persistence failed during recovery");
     return nRet;
 }
 
@@ -736,8 +740,13 @@ bool CWallet::AddToWallet(const CWalletTx& wtxIn, bool fFromLoadWallet)
 
         // Write to disk
         if (fInsertedNew || fUpdated)
-            if (!wtx.WriteToDisk())
+            if (!wtx.WriteToDisk()) {
+                if (BlockchainRecoveryRequired())
+                    AbortBlockchainIntegrity(
+                        "Wallet transaction persistence failed during recovery");
+
                 return false;
+            }
 
         // Break debit/credit balance caches:
         wtx.MarkDirty();
@@ -1014,8 +1023,11 @@ int CWallet::ScanForWalletTransactions(CBlockIndex* pindexStart, bool fUpdate)
             if (pindex->nHeight % 100 == 0 && dProgressTip - dProgressStart > 0.0)
                 ShowProgress(_("Rescanning..."), std::max(1, std::min(99, (int)((Checkpoints::GuessVerificationProgress(pindex, false) - dProgressStart) / (dProgressTip - dProgressStart) * 100))));
 
+            boost::this_thread::interruption_point();
+
             CBlock block;
-            if (BlockchainIntegrityFailed())
+            if (BlockchainIntegrityFailed() ||
+                ShutdownRequested())
                 return -1;
 
             if (!ReadBlockFromDisk(block, pindex)) {
@@ -1031,6 +1043,9 @@ int CWallet::ScanForWalletTransactions(CBlockIndex* pindexStart, bool fUpdate)
             BOOST_FOREACH (CTransaction& tx, block.vtx) {
                 if (AddToWalletIfInvolvingMe(tx, &block, fUpdate))
                     ret++;
+
+                if (BlockchainIntegrityFailed() || ShutdownRequested())
+                    return -1;
             }
             pindex = chainActive.Next(pindex);
             if (pindex && GetTime() >= nNow + 60) {
@@ -1084,6 +1099,9 @@ void CWalletTx::RelayWalletTransaction(std::string strCommand)
             uint256 hash = GetHash();
             LogPrintf("Relaying wtx %s\n", hash.ToString());
 
+            if (BlockchainFinancialOperationsBlocked())
+                return;
+
             if (strCommand == "ix") {
                 mapTxLockReq.insert(make_pair(hash, (CTransaction) * this));
                 CreateNewLock(((CTransaction) * this));
@@ -1128,7 +1146,11 @@ void CWallet::ResendWalletTransactions()
     // Rebroadcast any of our txes that aren't in a block yet
     LogPrintf("ResendWalletTransactions()\n");
     {
-        LOCK(cs_wallet);
+        LOCK2(cs_main, cs_wallet);
+
+        if (BlockchainFinancialOperationsBlocked())
+            return;
+
         // Sort them in chronological order
         multimap<unsigned int, CWalletTx*> mapSorted;
         BOOST_FOREACH (PAIRTYPE(const uint256, CWalletTx) & item, mapWallet) {
@@ -2047,7 +2069,15 @@ bool CWallet::CommitTransaction(CWalletTx& wtxNew, CReserveKey& reservekey, std:
 
             // Add tx to wallet, because if it has change it's also ours,
             // otherwise just for transaction history.
-            AddToWallet(wtxNew);
+            if (!AddToWallet(wtxNew)) {
+                delete pwalletdb;
+                return AbortBlockchainIntegrity(
+                    "Failed to persist committed wallet transaction");
+            }
+            if (BlockchainFinancialOperationsBlocked()) {
+                delete pwalletdb;
+                return false;
+            }
 
             // Notify that old coins are spent
             set<uint256> updated_hahes;
@@ -2073,6 +2103,8 @@ bool CWallet::CommitTransaction(CWalletTx& wtxNew, CReserveKey& reservekey, std:
             LogPrintf("CommitTransaction() : Error: Transaction not valid\n");
             return false;
         }
+        if (BlockchainFinancialOperationsBlocked())
+            return false;
         wtxNew.RelayWalletTransaction(strCommand);
     }
     return true;

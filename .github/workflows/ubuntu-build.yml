@@ -129,6 +129,12 @@ jobs:
           set -o pipefail
           make check 2>&1 | tee diagnostics/tests.log
 
+      - name: Run blockchain recovery integration tests
+        shell: bash
+        run: |
+          set -o pipefail
+          FIBERCOIND="$PWD/src/fibercoind" python3 contrib/tests/blockchain_recovery.py 2>&1 | tee diagnostics/recovery-tests.log
+
       - name: Collect diagnostics
         if: always()
         shell: bash

@@ -746,17 +746,22 @@ UniValue sendrawtransaction(const UniValue& params, bool fHelp)
                 RPC_MISC_ERROR,
                 "Blockchain storage integrity failure; recovery required");
 
-        if (fSwiftTX) {
-            mapTxLockReq.insert(make_pair(tx.GetHash(), tx));
-            CreateNewLock(tx);
-            RelayTransactionLockReq(tx, true);
-        }
         CValidationState state;
         if (!AcceptToMemoryPool(mempool, state, tx, false, NULL, !fOverrideFees)) {
             if (state.IsInvalid())
                 throw JSONRPCError(RPC_TRANSACTION_REJECTED, strprintf("%i: %s", state.GetRejectCode(), state.GetRejectReason()));
             else
                 throw JSONRPCError(RPC_TRANSACTION_ERROR, state.GetRejectReason());
+        }
+        if (BlockchainFinancialOperationsBlocked())
+            throw JSONRPCError(
+                RPC_MISC_ERROR,
+                "Transaction accepted locally; publication restricted");
+
+        if (fSwiftTX) {
+            mapTxLockReq.insert(make_pair(tx.GetHash(), tx));
+            CreateNewLock(tx);
+            RelayTransactionLockReq(tx, true);
         }
     } else if (fHaveChain) {
         throw JSONRPCError(RPC_TRANSACTION_ALREADY_IN_CHAIN, "transaction already in block chain");

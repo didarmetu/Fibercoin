@@ -13,6 +13,7 @@
 #include <fstream>
 
 #include <atomic>
+#include <mutex>
 #include <cerrno>
 
 #include "addrman.h"
@@ -39,6 +40,7 @@
 
 #ifdef ENABLE_WALLET
 #include "wallet.h"
+#include "db.h"
 #endif
 
 #include <sstream>
@@ -2205,46 +2207,9 @@ static bool ValidateUnusedStorageRange(
 
     CAutoFile file(raw, SER_DISK, CLIENT_VERSION);
 
-    if (fseek(raw, 0, SEEK_END) != 0)
-        return fail("Cannot determine destination size");
-
-    const long end = ftell(raw);
-
-    if (end < 0)
-        return fail("Cannot determine physical file size");
-
-    const uint64_t physicalSize =
-        static_cast<uint64_t>(end);
-
-    if (start > physicalSize)
-        return fail("Allocation begins beyond physical EOF");
-
-    if (start == physicalSize)
-        return true;
-
-    uint64_t remaining = std::min(
-        length, physicalSize - start);
-
-    if (fseek(raw, static_cast<long>(start), SEEK_SET) != 0)
-        return fail("Cannot seek to allocation destination");
-
-    unsigned char buffer[16384];
-
-    while (remaining > 0) {
-        const size_t count = static_cast<size_t>(
-            std::min<uint64_t>(remaining, sizeof(buffer)));
-
-        if (fread(buffer, 1, count, raw) != count ||
-            ferror(raw))
-            return fail("Cannot read allocation destination");
-
-        for (size_t i = 0; i < count; ++i) {
-            if (buffer[i] != 0)
-                return fail("Destination contains existing data");
-        }
-
-        remaining -= count;
-    }
+    if (!IsUnusedStorageRange(raw, start, length))
+        return fail(
+            "Destination occupied or storage range unreadable");
 
     return true;
 }
@@ -4256,6 +4221,16 @@ static std::atomic<bool> g_blockchainIntegrityFailed(false);
 static std::atomic<bool> g_integrityMarkerEnabled(false);
 static std::atomic<bool> g_blockchainRecoveryRequired(false);
 
+// Serialize persistent recovery marker transitions.
+static std::mutex g_recoveryMarkerMutex;
+
+// Network enqueue takes this lock only after its send lock. Marker
+// transitions must never acquire network locks while holding it.
+std::mutex& BlockchainPublicationMutex()
+{
+    return g_recoveryMarkerMutex;
+}
+
 bool BlockchainRecoveryRequired()
 {
     return g_blockchainRecoveryRequired.load();
@@ -4282,7 +4257,7 @@ bool InitializeBlockchainRecoveryState()
         if (status.type() == boost::filesystem::file_not_found)
             return true;
 
-        if (status.type() == boost::filesystem::status_error)
+        if (status.type() != boost::filesystem::regular_file)
             return false;
 
         g_blockchainRecoveryRequired.store(true);
@@ -4326,6 +4301,12 @@ static bool PersistBlockchainIntegrityFailure(
 
         const boost::filesystem::path marker =
             dataDir / "blockchain-integrity.failed";
+
+        const boost::filesystem::file_status status =
+            boost::filesystem::symlink_status(marker);
+        if (status.type() != boost::filesystem::file_not_found &&
+            status.type() != boost::filesystem::regular_file)
+            return false;
 
         // Append rather than replace existing failure evidence.
         FILE* file = fopen(marker.string().c_str(), "ab");
@@ -4378,17 +4359,29 @@ static bool PersistBlockchainIntegrityFailure(
 
 bool AbortBlockchainIntegrity(const std::string& message)
 {
-    if (!g_blockchainIntegrityFailed.exchange(true)) {
-        if (g_integrityMarkerEnabled.load()) {
+    bool firstFailure = false;
+
+    {
+        std::lock_guard<std::mutex> guard(
+            g_recoveryMarkerMutex);
+
+        firstFailure =
+            !g_blockchainIntegrityFailed.exchange(true);
+
+        g_blockchainRecoveryRequired.store(true);
+
+        if (firstFailure &&
+            g_integrityMarkerEnabled.load()) {
             if (!PersistBlockchainIntegrityFailure(message)) {
                 LogPrintf(
                     "CRITICAL: Unable to persist blockchain "
                     "integrity failure marker\n");
             }
         }
-
-        return AbortNode(message);
     }
+
+    if (firstFailure)
+        return AbortNode(message);
 
     StartShutdown();
     return false;
@@ -4759,11 +4752,207 @@ bool VerifyBlockchainRecoveryStorage(std::string& strError)
         return false;
     }
 
+    for (int height = 0;
+         height <= chainActive.Height();
+         ++height) {
+
+        boost::this_thread::interruption_point();
+
+        if (ShutdownRequested() ||
+            BlockchainIntegrityFailed()) {
+            strError = "Recovery completeness audit interrupted";
+            return false;
+        }
+
+        const CBlockIndex* index = chainActive[height];
+
+        if (index == NULL ||
+            !(index->nStatus & BLOCK_HAVE_DATA)) {
+            strError = strprintf(
+                "Missing active-chain block at height %d",
+                height);
+            return AbortBlockchainIntegrity(strError);
+        }
+
+        if (height > 0 &&
+            !(index->nStatus & BLOCK_HAVE_UNDO)) {
+            strError = strprintf(
+                "Missing active-chain undo data at height %d",
+                height);
+            return AbortBlockchainIntegrity(strError);
+        }
+    }
+
     LogPrintf("Blockchain recovery storage audit passed\n");
 
     return true;
 }
 
+
+
+// Called only after recovery storage, network and wallet
+// verification have completed successfully.
+static bool CompleteBlockchainRecovery(std::string& strError)
+{
+    AssertLockHeld(cs_main);
+
+    if (!BlockchainRecoveryRequired() ||
+        BlockchainIntegrityFailed() ||
+        ShutdownRequested() ||
+        fImporting.load() ||
+        fReindex.load()) {
+        strError = "Recovery completion unavailable";
+        return false;
+    }
+
+    if (!FlushStateToDisk()) {
+        strError = "Recovery completion persistence failed";
+        return AbortBlockchainIntegrity(strError);
+    }
+
+    if (BlockchainIntegrityFailed() ||
+        ShutdownRequested()) {
+        strError = "Recovery completion interrupted";
+        return false;
+    }
+
+    std::unique_lock<std::mutex> markerLock(
+        g_recoveryMarkerMutex);
+
+    if (BlockchainIntegrityFailed() ||
+        ShutdownRequested() ||
+        fImporting.load() ||
+        fReindex.load()) {
+        strError = "Recovery completion no longer safe";
+        return false;
+    }
+
+    try {
+        const boost::filesystem::path dataDir =
+            GetDataDir();
+
+        const boost::filesystem::path pending =
+            dataDir / "blockchain-reconstruction.pending";
+
+        const boost::filesystem::path marker =
+            dataDir / "blockchain-integrity.failed";
+
+        if (boost::filesystem::symlink_status(pending).type()
+                != boost::filesystem::file_not_found) {
+            strError = "Reconstruction transition incomplete";
+            return false;
+        }
+
+        if (boost::filesystem::symlink_status(marker).type()
+                != boost::filesystem::regular_file) {
+            strError = "Recovery marker unavailable or unsafe";
+            return false;
+        }
+
+        if (!CommitStorageDirectory(dataDir)) {
+            strError = "Recovery directory durability unavailable";
+            return false;
+        }
+
+        // Keep a durable fail-closed journal until marker removal is
+        // committed. A crash between the two removals must not authorize
+        // an ordinary startup with an uncertain recovery transition.
+        FILE* journal = fopen(pending.string().c_str(), "wb");
+        if (!journal) {
+            strError = "Cannot create recovery completion journal";
+            return false;
+        }
+        const char record[] = "Verified recovery completion pending\n";
+        const bool written = fwrite(record, 1, sizeof(record) - 1,
+                                    journal) == sizeof(record) - 1;
+        const bool committed = FileCommit(journal);
+        const bool streamOK = ferror(journal) == 0;
+        const bool closed = fclose(journal) == 0;
+        if (!written || !committed || !streamOK || !closed ||
+            !CommitStorageDirectory(dataDir)) {
+            strError = "Cannot persist recovery completion journal";
+            markerLock.unlock();
+            return AbortBlockchainIntegrity(strError);
+        }
+
+        if (!boost::filesystem::remove(marker)) {
+            strError = "Cannot remove recovery marker";
+            markerLock.unlock();
+            return AbortBlockchainIntegrity(strError);
+        }
+
+        if (!CommitStorageDirectory(dataDir)) {
+            strError = "Recovery marker removal not durable";
+            markerLock.unlock();
+            return AbortBlockchainIntegrity(strError);
+        }
+
+        if (BlockchainIntegrityFailed() ||
+            ShutdownRequested()) {
+            strError = "Recovery completion interrupted";
+            markerLock.unlock();
+            return AbortBlockchainIntegrity(strError);
+        }
+
+        if (!boost::filesystem::remove(pending) ||
+            !CommitStorageDirectory(dataDir)) {
+            strError = "Cannot finalize recovery completion journal";
+            markerLock.unlock();
+            return AbortBlockchainIntegrity(strError);
+        }
+
+        g_blockchainRecoveryRequired.store(false);
+
+        LogPrintf(
+            "Blockchain recovery completed successfully\n");
+
+        return true;
+
+    } catch (const std::exception& e) {
+        strError = strprintf(
+            "Recovery completion failed: %s", e.what());
+
+        if (markerLock.owns_lock())
+            markerLock.unlock();
+
+        return AbortBlockchainIntegrity(strError);
+    }
+}
+
+
+static bool RecoveryNetworkReady()
+{
+    AssertLockHeld(cs_main);
+
+    const CBlockIndex* tip = chainActive.Tip();
+
+    if (tip == NULL ||
+        pindexBestHeader != tip ||
+        IsInitialBlockDownload())
+        return false;
+
+    unsigned int matchingPeers = 0;
+
+    LOCK(cs_vNodes);
+
+    for (CNode* node : vNodes) {
+        if (node->fInbound ||
+            node->fDisconnect ||
+            !node->fSuccessfullyConnected)
+            continue;
+
+        CNodeState* state = State(node->GetId());
+
+        if (state == NULL ||
+            state->pindexBestKnownBlock != tip)
+            continue;
+
+        if (++matchingPeers >= 2)
+            return true;
+    }
+
+    return false;
+}
 
 void ThreadBlockchainRecoveryVerification()
 {
@@ -4771,6 +4960,11 @@ void ThreadBlockchainRecoveryVerification()
 
     if (!BlockchainRecoveryRequired())
         return;
+
+    if (!CommitStorageDirectory(GetDataDir())) {
+        LogPrintf("Recovery durability unavailable; financial restrictions retained\n");
+        return;
+    }
 
     LogPrintf(
         "Restricted blockchain recovery verification started\n");
@@ -4790,6 +4984,8 @@ void ThreadBlockchainRecoveryVerification()
                 tip != NULL &&
                 pindexBestHeader != NULL &&
                 tip == pindexBestHeader &&
+                !IsInitialBlockDownload() &&
+                RecoveryNetworkReady() &&
                 tip->nHeight > 0 &&
                 tip->nHeight >=
                     Checkpoints::GetTotalBlocksEstimate() &&
@@ -4810,12 +5006,72 @@ void ThreadBlockchainRecoveryVerification()
                     BlockchainIntegrityFailed())
                     return;
 
+#ifdef ENABLE_WALLET
+                if (pwalletMain != NULL) {
+                    LogPrintf(
+                        "Verifying wallet after blockchain recovery\n");
+
+                    if (pwalletMain->ScanForWalletTransactions(
+                            chainActive.Genesis(), true) < 0) {
+                        LogPrintf(
+                            "Recovery wallet rescan failed\n");
+                        return;
+                    }
+
+                    if (ShutdownRequested() ||
+                        BlockchainIntegrityFailed())
+                        return;
+
+                    pwalletMain->SetBestChain(
+                        chainActive.GetLocator());
+
+                    // Berkeley DB uses WRITE_NOSYNC. A successful Write
+                    // alone is not sufficient to authorize reactivation.
+                    try {
+                        LOCK2(pwalletMain->cs_wallet, bitdb.cs_db);
+                        if (bitdb.dbenv.txn_checkpoint(0, 0, DB_FORCE) != 0 ||
+                            bitdb.dbenv.log_flush(NULL) != 0) {
+                            AbortBlockchainIntegrity(
+                                "Recovery wallet database synchronization failed");
+                            return;
+                        }
+                    } catch (const std::exception& e) {
+                        AbortBlockchainIntegrity(strprintf(
+                            "Recovery wallet database synchronization failed: %s",
+                            e.what()));
+                        return;
+                    }
+
+                    if (ShutdownRequested() ||
+                        BlockchainIntegrityFailed())
+                        return;
+                }
+#endif
+
+                if (!RecoveryNetworkReady()) {
+                    LogPrintf(
+                        "Recovery network readiness changed; "
+                        "financial restrictions retained\n");
+                } else {
+
+                if (!CompleteBlockchainRecovery(error)) {
+                    LogPrintf(
+                        "Recovery completion unsuccessful: %s\n",
+                        error);
+                    return;
+                }
+
+#ifdef ENABLE_WALLET
+                if (pwalletMain != NULL)
+                    pwalletMain->ReacceptWalletTransactions();
+#endif
+
                 LogPrintf(
-                    "Local recovery verification passed; "
-                    "financial restrictions retained pending "
-                    "recovery completion approval\n");
+                    "Verified blockchain recovery completed; "
+                    "normal operations restored\n");
 
                 return;
+                }
             }
         }
 
@@ -7055,6 +7311,11 @@ bool SendMessages(CNode* pto, bool fSendTrickle)
             vInv.reserve(pto->vInventoryToSend.size());
             vInvWait.reserve(pto->vInventoryToSend.size());
             BOOST_FOREACH (const CInv& inv, pto->vInventoryToSend) {
+                if (BlockchainFinancialOperationsBlocked() &&
+                    (inv.type == MSG_TX || inv.type == MSG_TXLOCK_REQUEST ||
+                     inv.type == MSG_TXLOCK_VOTE ||
+                     (inv.IsMasterNodeType() && inv.type != MSG_SPORK)))
+                    continue;
                 if (pto->setInventoryKnown.count(inv))
                     continue;
 

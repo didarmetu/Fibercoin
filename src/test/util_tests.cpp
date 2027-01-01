@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <boost/filesystem.hpp>
 #include <cstdio>
 #include <memory>
@@ -6,6 +7,8 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include "util.h"
+#include "main.h"
+#include "net.h"
 
 #include "clientversion.h"
 #include "primitives/transaction.h"
@@ -23,8 +26,70 @@ using namespace std;
 
 BOOST_AUTO_TEST_SUITE(util_tests)
 
+BOOST_AUTO_TEST_CASE(restricted_publication_and_resume)
+{
+    // Exercise the real network enqueue path without a live socket.
+    // A sentinel prevents EndMessage from attempting optimistic I/O.
+    struct RestoreImportState {
+        bool previous;
+        RestoreImportState() : previous(fImporting.load()) {}
+        ~RestoreImportState() { fImporting.store(previous); }
+    } restore;
 
-#ifndef WIN32
+    BOOST_REQUIRE(!BlockchainIntegrityFailed());
+    BOOST_REQUIRE(!BlockchainRecoveryRequired());
+    BOOST_REQUIRE(!fReindex.load());
+    CNode node(INVALID_SOCKET, CAddress(), "recovery-test", true);
+    node.vSendMsg.push_back(CSerializeData(1, 0));
+    node.nSendSize = 1;
+
+    fImporting.store(true);
+    BOOST_CHECK(BlockchainFinancialOperationsBlocked());
+    const char* commands[] = {"tx", "ix", "txlvote", "mnb", "mnp",
+                              "mnw", "mprop", "mvote", "fbs", "fbvote"};
+    for (const char* command : commands) {
+        node.PushMessage(command);
+        BOOST_CHECK_EQUAL(node.vSendMsg.size(), 1U);
+        BOOST_CHECK_EQUAL(node.nSendSize, 1U);
+    }
+    std::vector<CInv> inventory;
+    inventory.push_back(CInv(MSG_TX, uint256()));
+    node.PushMessage("inv", inventory);
+    BOOST_CHECK_EQUAL(node.vSendMsg.size(), 1U);
+    inventory.clear();
+    inventory.push_back(CInv(MSG_BLOCK, uint256()));
+    node.PushMessage("inv", inventory);
+    BOOST_CHECK_EQUAL(node.vSendMsg.size(), 2U);
+
+    fImporting.store(false);
+    BOOST_REQUIRE(!BlockchainFinancialOperationsBlocked());
+    node.PushMessage("tx");
+    BOOST_CHECK_EQUAL(node.vSendMsg.size(), 3U);
+}
+
+
+
+BOOST_AUTO_TEST_CASE(recovery_directory_move_preserves_evidence)
+{
+    const boost::filesystem::path root = GetTempPath() /
+        boost::filesystem::unique_path("fibercoin-move-%%%%-%%%%-%%%%");
+    struct Cleanup {
+        boost::filesystem::path path;
+        ~Cleanup() { boost::system::error_code ec; boost::filesystem::remove_all(path, ec); }
+    } cleanup = {root};
+    BOOST_REQUIRE(boost::filesystem::create_directory(root));
+    const boost::filesystem::path source = root / "source";
+    const boost::filesystem::path destination = root / "archive";
+    BOOST_REQUIRE(boost::filesystem::create_directory(source));
+    BOOST_REQUIRE(boost::filesystem::create_directory(destination));
+    BOOST_CHECK(!MoveRecoveryDirectory(source, destination));
+    BOOST_CHECK(boost::filesystem::is_directory(source));
+    BOOST_REQUIRE(boost::filesystem::remove(destination));
+    BOOST_REQUIRE(MoveRecoveryDirectory(source, destination));
+    BOOST_CHECK(!boost::filesystem::exists(source));
+    BOOST_CHECK(boost::filesystem::is_directory(destination));
+    BOOST_CHECK(!MoveRecoveryDirectory(source, destination));
+}
 
 BOOST_AUTO_TEST_CASE(storage_directory_commit)
 {
@@ -44,11 +109,191 @@ BOOST_AUTO_TEST_CASE(storage_directory_commit)
 
     boost::filesystem::remove(directory);
 
+#ifdef WIN32
+    // Elevated Windows recovery validation must require a real volume flush.
+    if (std::getenv("FIBERCOIN_REQUIRE_VOLUME_FLUSH"))
+        BOOST_CHECK(committed);
+    else
+        BOOST_TEST_MESSAGE("Windows volume flush available: " << committed);
+#else
     BOOST_CHECK(committed);
+#endif
     BOOST_CHECK(missingRejected);
 }
 
-#endif
+
+BOOST_AUTO_TEST_CASE(storage_extension_preserves_existing_tail)
+{
+    std::unique_ptr<FILE, int (*)(FILE*)> file(
+        tmpfile(), fclose);
+
+    BOOST_REQUIRE(file.get() != NULL);
+
+    BOOST_REQUIRE(
+        AllocateFileRange(file.get(), 0, 4096));
+
+    const unsigned char original[] = {
+        0xa2, 0xab, 0xb1, 0xac, 0x12, 0x34
+    };
+
+    BOOST_REQUIRE_EQUAL(
+        fseek(file.get(), 4090, SEEK_SET), 0);
+
+    BOOST_REQUIRE_EQUAL(
+        fwrite(original, 1, sizeof(original), file.get()),
+        sizeof(original));
+
+    BOOST_REQUIRE(FileCommit(file.get()));
+
+    BOOST_REQUIRE(
+        AllocateFileRange(file.get(), 2048, 8192));
+
+    BOOST_REQUIRE_EQUAL(
+        fseek(file.get(), 4090, SEEK_SET), 0);
+
+    unsigned char actual[sizeof(original)] = {};
+
+    BOOST_REQUIRE_EQUAL(
+        fread(actual, 1, sizeof(actual), file.get()),
+        sizeof(actual));
+
+    BOOST_CHECK_EQUAL_COLLECTIONS(
+        original, original + sizeof(original),
+        actual, actual + sizeof(actual));
+}
+
+BOOST_AUTO_TEST_CASE(storage_rejected_extension_preserves_data)
+{
+    std::unique_ptr<FILE, int (*)(FILE*)> file(
+        tmpfile(), fclose);
+
+    BOOST_REQUIRE(file.get() != NULL);
+
+    const unsigned char original[] = {
+        0xa2, 0xab, 0xb1, 0xac
+    };
+
+    BOOST_REQUIRE_EQUAL(
+        fwrite(original, 1, sizeof(original), file.get()),
+        sizeof(original));
+
+    BOOST_REQUIRE(FileCommit(file.get()));
+
+    BOOST_CHECK(
+        !AllocateFileRange(
+            file.get(), 0xffffffffU, 4096));
+
+    BOOST_REQUIRE_EQUAL(
+        fseek(file.get(), 0, SEEK_SET), 0);
+
+    unsigned char actual[sizeof(original)] = {};
+
+    BOOST_REQUIRE_EQUAL(
+        fread(actual, 1, sizeof(actual), file.get()),
+        sizeof(actual));
+
+    BOOST_CHECK_EQUAL_COLLECTIONS(
+        original, original + sizeof(original),
+        actual, actual + sizeof(actual));
+
+    BOOST_REQUIRE_EQUAL(
+        fseek(file.get(), 0, SEEK_END), 0);
+
+    BOOST_CHECK_EQUAL(
+        ftell(file.get()), (long)sizeof(original));
+}
+
+
+BOOST_AUTO_TEST_CASE(storage_occupied_range_rejected)
+{
+    std::unique_ptr<FILE, int (*)(FILE*)> file(
+        tmpfile(), fclose);
+
+    BOOST_REQUIRE(file.get() != NULL);
+
+    BOOST_REQUIRE(
+        AllocateFileRange(file.get(), 0, 32768));
+
+    const unsigned char record[] = {
+        0xa2, 0xab, 0xb1, 0xac,
+        0xad, 0x01, 0x00, 0x00
+    };
+
+    BOOST_REQUIRE_EQUAL(
+        fseek(file.get(), 20000, SEEK_SET), 0);
+
+    BOOST_REQUIRE_EQUAL(
+        fwrite(record, 1, sizeof(record), file.get()),
+        sizeof(record));
+
+    BOOST_REQUIRE(FileCommit(file.get()));
+
+    // Stale allocation metadata must not permit
+    // writing over a later existing block record.
+    BOOST_CHECK(
+        !IsUnusedStorageRange(file.get(), 0, 32768));
+
+    BOOST_CHECK(
+        !IsUnusedStorageRange(file.get(), 20000, 437));
+
+    BOOST_CHECK(
+        !IsUnusedStorageRange(file.get(), 19999, 10));
+
+    // Unoccupied ranges remain available.
+    BOOST_CHECK(
+        IsUnusedStorageRange(file.get(), 0, 20000));
+
+    BOOST_CHECK(
+        IsUnusedStorageRange(file.get(), 20008, 1024));
+
+    // Verify that rejection never modifies evidence.
+    BOOST_REQUIRE_EQUAL(
+        fseek(file.get(), 20000, SEEK_SET), 0);
+
+    unsigned char actual[sizeof(record)] = {};
+
+    BOOST_REQUIRE_EQUAL(
+        fread(actual, 1, sizeof(actual), file.get()),
+        sizeof(actual));
+
+    BOOST_CHECK_EQUAL_COLLECTIONS(
+        record, record + sizeof(record),
+        actual, actual + sizeof(actual));
+}
+
+BOOST_AUTO_TEST_CASE(storage_range_boundaries)
+{
+    std::unique_ptr<FILE, int (*)(FILE*)> file(
+        tmpfile(), fclose);
+
+    BOOST_REQUIRE(file.get() != NULL);
+
+    BOOST_REQUIRE(
+        AllocateFileRange(file.get(), 0, 4096));
+
+    BOOST_CHECK(
+        IsUnusedStorageRange(file.get(), 0, 4096));
+
+    BOOST_CHECK(
+        IsUnusedStorageRange(file.get(), 4096, 1024));
+
+    BOOST_CHECK(
+        !IsUnusedStorageRange(file.get(), 4097, 1024));
+
+    BOOST_CHECK(
+        !IsUnusedStorageRange(file.get(), 0, 0));
+
+    BOOST_CHECK(
+        !IsUnusedStorageRange(NULL, 0, 1024));
+
+    BOOST_CHECK(
+        !IsUnusedStorageRange(
+            file.get(), 0x7ffffff0ULL, 4096));
+
+    BOOST_CHECK(
+        !IsUnusedStorageRange(
+            file.get(), 1, 0xffffffffffffffffULL));
+}
 
 BOOST_AUTO_TEST_CASE(storage_null_handle)
 {

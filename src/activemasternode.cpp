@@ -218,6 +218,11 @@ bool CActiveMasternode::SendMasternodePing(std::string& errorMessage)
         uint256 hash = mnb.GetHash();
         if (mnodeman.mapSeenMasternodeBroadcast.count(hash)) mnodeman.mapSeenMasternodeBroadcast[hash].lastPing = mnp;
 
+        if (BlockchainFinancialOperationsBlocked()) {
+            errorMessage = "Blockchain recovery required";
+            return false;
+        }
+
         mnp.Relay();
 
         return true;
@@ -312,6 +317,11 @@ bool CActiveMasternode::Register(CTxIn vin, CService service, CKey keyCollateral
 
     //send to all peers
     LogPrintf("CActiveMasternode::Register() - RelayElectionEntry vin = %s\n", vin.ToString());
+    if (BlockchainFinancialOperationsBlocked()) {
+        errorMessage = "Blockchain recovery required";
+        return false;
+    }
+
     mnb.Relay();
 
     return true;

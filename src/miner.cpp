@@ -455,8 +455,13 @@ bool ProcessBlockFound(CBlock* pblock, CWallet& wallet, CReserveKey& reservekey)
     if (!ProcessNewBlock(state, NULL, pblock))
         return error("FibercoinMiner : ProcessNewBlock, block not accepted");
 
-    for (CNode* node : vNodes) {
-        node->PushInventory(CInv(MSG_BLOCK, pblock->GetHash()));
+    {
+        LOCK(cs_vNodes);
+        if (BlockchainFinancialOperationsBlocked())
+            return false;
+        for (CNode* node : vNodes) {
+            node->PushInventory(CInv(MSG_BLOCK, pblock->GetHash()));
+        }
     }
 
     return true;
