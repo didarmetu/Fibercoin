@@ -124,12 +124,25 @@ jobs:
           make -j"$(nproc)" V=1 2>&1 | tee diagnostics/build.log
 
       - name: Run automated regression tests
+        id: regression_tests
         shell: bash
         run: |
           set -o pipefail
-          make check 2>&1 | tee diagnostics/tests.log
+
+          if make check 2>&1 | tee diagnostics/tests.log; then
+            echo "Automated regression tests passed"
+          else
+            echo "::error::Automated regression tests failed"
+
+            if test -f src/test-suite.log; then
+              cat src/test-suite.log
+            fi
+
+            exit 1
+          fi
 
       - name: Run blockchain recovery integration tests
+        if: ${{ !cancelled() && (steps.regression_tests.outcome == 'success' || steps.regression_tests.outcome == 'failure') }}
         shell: bash
         run: |
           set -o pipefail
@@ -142,6 +155,16 @@ jobs:
           mkdir -p diagnostics
 
           cp config.log diagnostics/config.log 2>/dev/null || true
+
+          mkdir -p diagnostics/test-details
+
+          find src -type f \\
+            \\( -name 'test-suite.log' -o -name '*.log' -o -name '*.trs' \\) \\
+            -exec cp --parents {} diagnostics/test-details/ \\;
+
+          if test -f src/test-suite.log; then
+            cp src/test-suite.log diagnostics/test-suite.log
+          fi
 
           {
             echo "===== SYSTEM ====="
