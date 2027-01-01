@@ -237,7 +237,27 @@ case $set_scalar in
 esac
 
 if test x"$use_tests" = x"yes"; then
-  SECP_OPENSSL_CHECK
+  PKG_CHECK_MODULES([CRYPTO], [libcrypto], [
+    secp_save_CPPFLAGS="$CPPFLAGS"
+    secp_save_LIBS="$LIBS"
+
+    CPPFLAGS="$CPPFLAGS $CRYPTO_CFLAGS"
+    LIBS="$CRYPTO_LIBS $LIBS"
+
+    AC_MSG_CHECKING([for OpenSSL elliptic curve support])
+    AC_LINK_IFELSE(
+      [AC_LANG_PROGRAM(
+        [[#include <openssl/ec.h>
+          #include <openssl/obj_mac.h>]],
+        [[EC_KEY *key = EC_KEY_new_by_curve_name(NID_secp256k1);
+          EC_KEY_free(key);]])],
+      [has_openssl_ec=yes],
+      [has_openssl_ec=no])
+    AC_MSG_RESULT([$has_openssl_ec])
+
+    CPPFLAGS="$secp_save_CPPFLAGS"
+    LIBS="$secp_save_LIBS"
+  ], [has_openssl_ec=no])
   if test x"$has_openssl_ec" == x"yes"; then
     AC_DEFINE(ENABLE_OPENSSL_TESTS, 1, [Define this symbol if OpenSSL EC functions are available])
     SECP_TEST_INCLUDES="$SSL_CFLAGS $CRYPTO_CFLAGS"
