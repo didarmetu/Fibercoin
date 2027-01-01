@@ -33,7 +33,31 @@ jobs:
           clang++ --version
           brew --version
 
+      - name: Prepare dependency cache
+        id: dependency_env
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "brew_cache=$(brew --cache)" >> "$GITHUB_OUTPUT"
+
+          TOOLCHAIN="$(xcodebuild -version; clang --version; sw_vers)"
+          KEY="$(printf '%s' "$TOOLCHAIN" | shasum -a 256 | cut -c1-16)"
+
+          echo "toolchain=$KEY" >> "$GITHUB_OUTPUT"
+          echo "CCACHE_DIR=$HOME/.ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=2G" >> "$GITHUB_ENV"
+
+      - name: Restore Homebrew downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.dependency_env.outputs.brew_cache }}
+          key: macos-brew-v1-${{ matrix.arch }}-${{ steps.dependency_env.outputs.toolchain }}-${{ hashFiles('.github/workflows/macos-build.yml') }}
+          restore-keys: |
+            macos-brew-v1-${{ matrix.arch }}-${{ steps.dependency_env.outputs.toolchain }}-
+
       - name: Install dependencies
+        shell: bash
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
@@ -41,12 +65,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Resolve stale Python links on disposable CI runners.
           if brew list --versions python@3.15 >/dev/null 2>&1; then
             brew link --overwrite python@3.15
           fi
 
-          brew install \
+          for PACKAGE in \
             autoconf \
             automake \
             libtool \
@@ -58,9 +81,59 @@ jobs:
             miniupnpc \
             qt@5 \
             qrencode \
-            dylibbundler
+            dylibbundler \
+            ccache
+          do
+            echo "========== $PACKAGE =========="
+
+            if brew list --versions "$PACKAGE" >/dev/null 2>&1; then
+              brew list --versions "$PACKAGE"
+              echo "PASS: Already installed"
+            else
+              INSTALL_LOG="$RUNNER_TEMP/brew-${PACKAGE}.log"
+
+              if time brew install "$PACKAGE" 2>&1 | tee "$INSTALL_LOG"; then
+                echo "PASS: $PACKAGE installed"
+              else
+                if grep -q 'brew link.*did not complete successfully' "$INSTALL_LOG" &&
+                   grep -q 'brew link --overwrite python@3.15' "$INSTALL_LOG" &&
+                   brew list --versions python@3.15 >/dev/null 2>&1
+                then
+                  echo "Repairing Python link conflict"
+                  brew link --overwrite python@3.15
+
+                  # Retry installation and enforce success.
+                  time brew install "$PACKAGE"
+                else
+                  echo "::error::Dependency installation failed: $PACKAGE"
+                  exit 1
+                fi
+              fi
+            fi
+          done
+
+          brew list --versions
+          ccache --version
+
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: macos-ccache-v1-${{ matrix.arch }}-${{ steps.dependency_env.outputs.toolchain }}-${{ github.sha }}
+          restore-keys: |
+            macos-ccache-v1-${{ matrix.arch }}-${{ steps.dependency_env.outputs.toolchain }}-
+
+      - name: Restore compiled dependencies
+        id: compiled_dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/protobuf
+            ${{ runner.temp }}/bdb48
+          key: macos-compiled-v1-${{ matrix.arch }}-${{ steps.dependency_env.outputs.toolchain }}-${{ hashFiles('.github/workflows/macos-build.yml') }}
 
       - name: Build protobuf 3.20.3
+        if: steps.compiled_dependencies.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
 
@@ -88,6 +161,7 @@ jobs:
           make install
 
       - name: Build Berkeley DB 4.8
+        if: steps.compiled_dependencies.outputs.cache-hit != 'true'
         run: |
           BDB_SOURCE="$RUNNER_TEMP/bdb-source"
           BDB_PREFIX="$RUNNER_TEMP/bdb48"
@@ -113,6 +187,22 @@ jobs:
           make -j"$(sysctl -n hw.logicalcpu)"
           make install
 
+      - name: Verify compiled dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          "$RUNNER_TEMP/protobuf/bin/protoc" --version
+
+          test -f "$RUNNER_TEMP/protobuf/lib/libprotobuf.a"
+          test -f "$RUNNER_TEMP/bdb48/lib/libdb_cxx-4.8.a"
+
+          file "$RUNNER_TEMP/protobuf/bin/protoc"
+
+          ccache --zero-stats
+
+          echo "PASS: Required dependencies available"
+
       - name: Configure environment
         run: |
           BREW_PREFIX="$(brew --prefix)"
@@ -136,6 +226,7 @@ jobs:
         run: |
           ./configure \
             --enable-tests \
+            --enable-ccache \
             --with-gui=qt5 \
             --with-qtdbus=no \
             --with-boost="$(brew --prefix boost)" \
@@ -192,6 +283,10 @@ jobs:
           build_status=${PIPESTATUS[0]}
           echo "status=$build_status" >> "$GITHUB_OUTPUT"
           exit 0
+
+      - name: Show compiler cache statistics
+        if: always()
+        run: ccache --show-stats
 
       - name: Upload compile diagnostics
         if: always()

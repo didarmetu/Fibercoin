@@ -45,6 +45,40 @@ jobs:
           x86_64-w64-mingw32-g++ --version
           make --version
 
+      - name: Prepare Windows dependency cache
+        id: cache_env
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          KEY="$( { gcc --version; g++ --version; "$HOST-gcc" --version; "$HOST-g++" --version; cat /etc/os-release; } | sha256sum | cut -c1-16)"
+
+          echo "toolchain=$KEY" >> "$GITHUB_OUTPUT"
+          echo "CCACHE_DIR=$HOME/.ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=2G" >> "$GITHUB_ENV"
+
+      - name: Restore Windows dependency sources
+        uses: actions/cache@v4
+        with:
+          path: depends/sources
+          key: windows-sources-v1-${{ hashFiles('depends/packages/**', 'depends/patches/**') }}
+          restore-keys: |
+            windows-sources-v1-
+
+      - name: Restore compiled Windows dependencies
+        uses: actions/cache@v4
+        with:
+          path: depends/built
+          key: windows-depends-v1-${{ steps.cache_env.outputs.toolchain }}-${{ hashFiles('depends/**', '.github/workflows/windows-11-build.yml') }}
+
+      - name: Restore Windows compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: windows-ccache-v1-${{ steps.cache_env.outputs.toolchain }}-${{ github.sha }}
+          restore-keys: |
+            windows-ccache-v1-${{ steps.cache_env.outputs.toolchain }}-
+
       - name: Build Windows dependencies
         shell: bash
         run: |
@@ -66,6 +100,7 @@ jobs:
           CONFIG_SITE="$PWD/depends/$HOST/share/config.site" \
             ./configure \
               --prefix=/ \
+              --enable-ccache \
               --disable-tests
 
       - name: Compile Windows executables
@@ -75,6 +110,19 @@ jobs:
 
           make -j"$(nproc)" V=1 2>&1 \
             | tee windows-11-x86_64-build.log
+
+      - name: Show Windows compiler cache statistics
+        if: always()
+        shell: bash
+        run: |
+          CACHE="$PWD/depends/$HOST/native/bin/ccache"
+
+          if test -x "$CACHE"; then
+            "$CACHE" --version
+            "$CACHE" --show-stats
+          else
+            echo "WARNING: Native ccache unavailable"
+          fi
 
       - name: Upload build diagnostics
         if: always()
