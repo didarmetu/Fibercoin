@@ -204,7 +204,22 @@ BOOST_AUTO_TEST_CASE(sighash_from_data)
           continue;
         }
 
+        const uint256 reference =
+            SignatureHashOld(scriptCode, tx, nIn, nHashType);
+
         sh = SignatureHash(scriptCode, tx, nIn, nHashType);
+
+        if (sh.GetHex() != sigHashHex || sh != reference) {
+            BOOST_TEST_MESSAGE(
+                "Signature hash diagnostic: " << strTest
+                << " expected=" << sigHashHex
+                << " reference=" << reference.GetHex()
+                << " actual=" << sh.GetHex());
+        }
+
+        BOOST_CHECK_MESSAGE(sh == reference,
+            "Independent signature hash mismatch: " << strTest);
+
         BOOST_CHECK_MESSAGE(sh.GetHex() == sigHashHex, strTest);
     }
 }
