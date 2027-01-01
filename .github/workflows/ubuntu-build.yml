@@ -131,7 +131,7 @@ jobs:
           set -o pipefail
 
           src/test/test_fibercoin \
-            "--run_test=util_tests/storage_*,util_tests/recovery_directory_move_preserves_evidence,util_tests/restricted_publication_and_resume" \
+            "--run_test=util_tests" \
             --log_level=test_suite \
             2>&1 | tee diagnostics/integrity-tests.log
 
