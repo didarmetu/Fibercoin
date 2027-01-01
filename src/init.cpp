@@ -359,7 +359,7 @@ std::string HelpMessage(HelpMessageMode mode)
     strUsage += HelpMessageOpt("-alertnotify=<cmd>", _("Execute command when a relevant alert is received or we see a really long fork (%s in cmd is replaced by message)"));
     strUsage += HelpMessageOpt("-alerts", strprintf(_("Receive and display P2P network alerts (default: %u)"), DEFAULT_ALERTS));
     strUsage += HelpMessageOpt("-blocknotify=<cmd>", _("Execute command when the best block changes (%s in cmd is replaced by block hash)"));
-    strUsage += HelpMessageOpt("-checkblocks=<n>", strprintf(_("How many blocks to check at startup (default: %u, 0 = all)"), 100));
+    strUsage += HelpMessageOpt("-checkblocks=<n>", strprintf(_("How many blocks to check at startup (default: %u, 0 = all)"), 1000));
     strUsage += HelpMessageOpt("-conf=<file>", strprintf(_("Specify configuration file (default: %s)"), "fibercoin.conf"));
     if (mode == HMM_BITCOIND) {
 #if !defined(WIN32)
@@ -2151,15 +2151,31 @@ bool AppInit2(boost::thread_group& threadGroup, CScheduler& scheduler)
                 uiInterface.InitMessage(_("Verifying blocks..."));
 
 #ifdef WIN32
-                // Windows uses recoverable blockchain storage rather
-                // than privileged directory metadata synchronization.
-                const int recoveryCheckLevel = 4;
-                const int recoveryCheckDepth = 0;
+                // Full verification is required during restricted
+                // recovery, not during ordinary wallet startup.
+                const bool restrictedRecovery =
+                    BlockchainRecoveryRequired();
+
+                const int recoveryCheckLevel =
+                    restrictedRecovery ? 4 :
+                    GetArg("-checklevel", 4);
+
+                const int recoveryCheckDepth =
+                    restrictedRecovery ? 0 :
+                    GetArg("-checkblocks", 1000);
+
+                LogPrintf(
+                    "Windows startup verification: %s "
+                    "(level=%d, depth=%d)\n",
+                    restrictedRecovery ?
+                        "restricted recovery" : "normal",
+                    recoveryCheckLevel,
+                    recoveryCheckDepth);
 #else
                 const int recoveryCheckLevel =
                     GetArg("-checklevel", 4);
                 const int recoveryCheckDepth =
-                    GetArg("-checkblocks", 100);
+                    GetArg("-checkblocks", 1000);
 #endif
 
                 if (!CVerifyDB().VerifyDB(

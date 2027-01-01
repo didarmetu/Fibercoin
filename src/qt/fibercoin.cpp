@@ -44,6 +44,7 @@
 #include <boost/thread.hpp>
 
 #include <QApplication>
+#include <QByteArray>
 #include <QDebug>
 #include <QLibraryInfo>
 #include <QLocale>
@@ -549,6 +550,35 @@ int main(int argc, char* argv[])
 #endif
 #ifdef Q_OS_MAC
     QApplication::setAttribute(Qt::AA_DontShowIconsInMenus);
+#endif
+
+#if defined(Q_OS_LINUX) && QT_VERSION >= 0x050000
+    // Prefer XWayland for the legacy Qt5 wallet when available.
+    // Preserve explicit user platform selections.
+    bool platformSpecified = false;
+
+    for (int i = 1; i < argc; ++i) {
+        const QByteArray arg(argv[i]);
+
+        if (arg == "-platform" ||
+            arg == "--platform" ||
+            arg.startsWith("-platform=") ||
+            arg.startsWith("--platform=")) {
+            platformSpecified = true;
+            break;
+        }
+    }
+
+    const bool waylandSession =
+        qgetenv("XDG_SESSION_TYPE").toLower() == "wayland" ||
+        !qgetenv("WAYLAND_DISPLAY").isEmpty();
+
+    if (waylandSession &&
+        !qgetenv("DISPLAY").isEmpty() &&
+        qgetenv("QT_QPA_PLATFORM").isEmpty() &&
+        !platformSpecified) {
+        qputenv("QT_QPA_PLATFORM", QByteArray("xcb"));
+    }
 #endif
 
     BitcoinApplication app(argc, argv);
