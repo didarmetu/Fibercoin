@@ -382,7 +382,7 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v5
         with:
-          ref: '8500cfe'
+          ref: '8500cfe96637a89eee0312d9631e9e19a6d0065b'
 
       - name: Show build environment
         run: |
@@ -519,7 +519,13 @@ jobs:
         run: |
           mkdir -p diagnostics/test-details
 
-          find src -type f \( -name '*.log' -o -name '*.trs' \) -exec cp --parents {} diagnostics/test-details/ \;
+          git rev-parse HEAD > diagnostics/source-commit.txt 2>&1 || true
+
+          if test -d src; then
+            find src -type f \( -name '*.log' -o -name '*.trs' \) -exec cp --parents {} diagnostics/test-details/ \;
+          else
+            echo "Source checkout unavailable" > diagnostics/checkout-error.txt
+          fi
 
       - name: Upload historical diagnostics
         if: always()
