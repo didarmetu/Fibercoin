@@ -45,21 +45,128 @@ jobs:
           KEY="$(printf '%s' "$TOOLCHAIN" | shasum -a 256 | cut -c1-16)"
 
           echo "toolchain=$KEY" >> "$GITHUB_OUTPUT"
-          echo "CCACHE_DIR=$HOME/.ccache" >> "$GITHUB_ENV"
-          echo "CCACHE_MAXSIZE=2G" >> "$GITHUB_ENV"
 
       - name: Restore Homebrew downloads
-        uses: actions/cache@v4
+        id: brew_downloads
+        uses: actions/cache/restore@v4
         with:
           path: ${{ steps.dependency_env.outputs.brew_cache }}
           key: macos-brew-v1-${{ matrix.arch }}-${{ steps.dependency_env.outputs.toolchain }}-${{ hashFiles('.github/workflows/macos-build.yml') }}
           restore-keys: |
             macos-brew-v1-${{ matrix.arch }}-${{ steps.dependency_env.outputs.toolchain }}-
 
-      - name: Install dependencies
+      - name: Identify Homebrew dependency cache
+        id: brew_installed
         shell: bash
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          set -euo pipefail
+
+          PACKAGES=(
+            autoconf automake libtool pkgconf
+            boost openssl@3 libevent zeromq
+            miniupnpc qt@5 qrencode dylibbundler
+          )
+
+          CELLAR="$(brew --cellar)"
+          PREFIX="$(brew --prefix)"
+
+          {
+            printf '%s\n' "${PACKAGES[@]}"
+            brew deps --union "${PACKAGES[@]}"
+          } | sort -u > "$RUNNER_TEMP/brew-formulas.txt"
+
+          while IFS= read -r PACKAGE; do
+            brew info --json=v2 "$PACKAGE"
+          done < "$RUNNER_TEMP/brew-formulas.txt" \
+            > "$RUNNER_TEMP/brew-all-metadata.jsonl"
+
+          brew info --json=v2 "${PACKAGES[@]}" \
+            > "$RUNNER_TEMP/brew-metadata.json"
+
+          python3 - "$RUNNER_TEMP/brew-metadata.json" \
+            > "$RUNNER_TEMP/brew-versions.txt" <<'PYVERSIONS'
+          import json
+          import sys
+
+          with open(sys.argv[1]) as f:
+              data = json.load(f)
+
+          for item in sorted(
+              data["formulae"], key=lambda x: x["name"]
+          ):
+              print(
+                  item["name"],
+                  item["versions"]["stable"],
+                  item.get("revision", 0),
+                  item.get("dependencies", [])
+              )
+          PYVERSIONS
+
+          KEY="$(
+            {
+              echo "$PREFIX"
+              echo "$CELLAR"
+              brew --version
+              cat "$RUNNER_TEMP/brew-versions.txt"
+              cat "$RUNNER_TEMP/brew-all-metadata.jsonl" | python3 -c 'import sys,json; s=sys.stdin.read(); d=json.JSONDecoder(); items=[]; exec("while s.strip():\n s=s.lstrip()\n x,n=d.raw_decode(s)\n items.extend(x[\"formulae\"])\n s=s[n:]"); print(json.dumps(sorted([(x["name"],x["versions"],x.get("revision",0),x.get("dependencies",[])) for x in items]),sort_keys=True))'
+              cat "$RUNNER_TEMP/brew-formulas.txt"
+            } | shasum -a 256 | cut -c1-24
+          )"
+
+          echo "fingerprint=$KEY" >> "$GITHUB_OUTPUT"
+
+          echo "========== SELECTED FORMULAS =========="
+          cat "$RUNNER_TEMP/brew-formulas.txt"
+
+      - name: Restore installed Homebrew dependencies
+        id: brew_kegs
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/fibercoin-brew-kegs
+          key: macos-kegs-v2-${{ matrix.arch }}-${{ steps.dependency_env.outputs.toolchain }}-${{ steps.brew_installed.outputs.fingerprint }}
+
+      - name: Recover cached Homebrew formula directories
+        if: steps.brew_kegs.outputs.cache-hit == 'true'
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          set -euo pipefail
+
+          CELLAR="$(brew --cellar)"
+          CACHE="$RUNNER_TEMP/fibercoin-brew-kegs"
+          RESTORED="$RUNNER_TEMP/brew-restored.txt"
+          : > "$RESTORED"
+
+          while IFS= read -r PACKAGE; do
+            if brew list --versions "$PACKAGE" >/dev/null 2>&1; then
+              continue
+            fi
+
+            if test -d "$CACHE/$PACKAGE"; then
+              mkdir -p "$CELLAR/$PACKAGE"
+              ditto "$CACHE/$PACKAGE" "$CELLAR/$PACKAGE"
+
+              printf '%s\n' "$PACKAGE" >> "$RESTORED"
+              echo "Restored: $PACKAGE"
+            fi
+          done < "$RUNNER_TEMP/brew-formulas.txt"
+
+          # Restore Homebrew links without overwriting unrelated files.
+          while IFS= read -r PACKAGE; do
+            if ! brew link "$PACKAGE"; then
+              echo "Link requires review: $PACKAGE"
+            fi
+          done < "$RESTORED"
+
+      - name: Install dependencies
+        timeout-minutes: 180
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
           HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
         run: |
@@ -81,8 +188,7 @@ jobs:
             miniupnpc \
             qt@5 \
             qrencode \
-            dylibbundler \
-            ccache
+            dylibbundler
           do
             echo "========== $PACKAGE =========="
 
@@ -113,19 +219,68 @@ jobs:
           done
 
           brew list --versions
-          ccache --version
 
-      - name: Restore compiler cache
-        uses: actions/cache@v4
+      - name: Verify installed Homebrew dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for PACKAGE in \
+            autoconf automake libtool pkgconf \
+            boost openssl@3 libevent zeromq \
+            miniupnpc qt@5 qrencode dylibbundler
+          do
+            brew list --versions "$PACKAGE"
+            brew linkage --test "$PACKAGE"
+          done
+
+          "$(brew --prefix openssl@3)/bin/openssl" version
+          "$(brew --prefix qt@5)/bin/qmake" -v
+
+      - name: Collect installed Homebrew dependencies
+        if: steps.brew_kegs.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          CELLAR="$(brew --cellar)"
+          CACHE="$RUNNER_TEMP/fibercoin-brew-kegs"
+
+          mkdir -p "$CACHE"
+
+          while IFS= read -r PACKAGE; do
+            if test -d "$CELLAR/$PACKAGE"; then
+              ditto "$CELLAR/$PACKAGE" "$CACHE/$PACKAGE"
+            fi
+          done < "$RUNNER_TEMP/brew-formulas.txt"
+
+          du -sh "$CACHE"
+
+      - name: Save installed Homebrew dependencies
+        if: steps.brew_kegs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
         with:
-          path: ~/.ccache
-          key: macos-ccache-v1-${{ matrix.arch }}-${{ steps.dependency_env.outputs.toolchain }}-${{ github.sha }}
-          restore-keys: |
-            macos-ccache-v1-${{ matrix.arch }}-${{ steps.dependency_env.outputs.toolchain }}-
+          path: ${{ runner.temp }}/fibercoin-brew-kegs
+          key: ${{ steps.brew_kegs.outputs.cache-primary-key }}
+
+      - name: Upload dependency installation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: fibercoin-macos-${{ matrix.arch }}-dependency-logs
+          path: ${{ runner.temp }}/brew-*.log
+          if-no-files-found: ignore
+
+      - name: Save Homebrew downloads immediately
+        if: steps.brew_downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.dependency_env.outputs.brew_cache }}
+          key: ${{ steps.brew_downloads.outputs.cache-primary-key }}
 
       - name: Restore compiled dependencies
         id: compiled_dependencies
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             ${{ runner.temp }}/protobuf
@@ -199,9 +354,17 @@ jobs:
 
           file "$RUNNER_TEMP/protobuf/bin/protoc"
 
-          ccache --zero-stats
 
           echo "PASS: Required dependencies available"
+
+      - name: Save compiled dependencies immediately
+        if: steps.compiled_dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ runner.temp }}/protobuf
+            ${{ runner.temp }}/bdb48
+          key: ${{ steps.compiled_dependencies.outputs.cache-primary-key }}
 
       - name: Configure environment
         run: |
@@ -226,7 +389,7 @@ jobs:
         run: |
           ./configure \
             --enable-tests \
-            --enable-ccache \
+            --disable-ccache \
             --with-gui=qt5 \
             --with-qtdbus=no \
             --with-boost="$(brew --prefix boost)" \
@@ -283,10 +446,6 @@ jobs:
           build_status=${PIPESTATUS[0]}
           echo "status=$build_status" >> "$GITHUB_OUTPUT"
           exit 0
-
-      - name: Show compiler cache statistics
-        if: always()
-        run: ccache --show-stats
 
       - name: Upload compile diagnostics
         if: always()
