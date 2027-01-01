@@ -74,67 +74,137 @@ BOOST_AUTO_TEST_CASE(DoS_misbehavior_accounting)
     CNode::ClearBanned();
 }
 
+// Fibercoin records peer misbehavior without automatically
+// banning peers. Explicit bans remain independently enforced.
+
 BOOST_AUTO_TEST_CASE(DoS_banning)
 {
     CNode::ClearBanned();
-    CAddress addr1(ip(0xa0b0c001));
-    CNode dummyNode1(INVALID_SOCKET, addr1, "", true);
-    dummyNode1.nVersion = 1;
-    Misbehaving(dummyNode1.GetId(), 100); // Should get banned
-    SendMessages(&dummyNode1, false);
-    BOOST_CHECK(CNode::IsBanned(addr1));
-    BOOST_CHECK(!CNode::IsBanned(ip(0xa0b0c001|0x0000ff00))); // Different IP, not banned
 
+    CAddress addr1(ip(0xa0b0c001));
     CAddress addr2(ip(0xa0b0c002));
+
+    CNode dummyNode1(INVALID_SOCKET, addr1, "", true);
     CNode dummyNode2(INVALID_SOCKET, addr2, "", true);
+
+    dummyNode1.nVersion = 1;
     dummyNode2.nVersion = 1;
+
+    Misbehaving(dummyNode1.GetId(), 100);
+    SendMessages(&dummyNode1, false);
+
+    CNodeStateStats stats;
+
+    BOOST_REQUIRE(GetNodeStateStats(dummyNode1.GetId(), stats));
+    BOOST_CHECK_EQUAL(stats.nMisbehavior, 100);
+    BOOST_CHECK(!CNode::IsBanned(addr1));
+
     Misbehaving(dummyNode2.GetId(), 50);
     SendMessages(&dummyNode2, false);
-    BOOST_CHECK(!CNode::IsBanned(addr2)); // 2 not banned yet...
-    BOOST_CHECK(CNode::IsBanned(addr1));  // ... but 1 still should be
+
+    BOOST_REQUIRE(GetNodeStateStats(dummyNode2.GetId(), stats));
+    BOOST_CHECK_EQUAL(stats.nMisbehavior, 50);
+    BOOST_CHECK(!CNode::IsBanned(addr2));
+
     Misbehaving(dummyNode2.GetId(), 50);
     SendMessages(&dummyNode2, false);
+
+    BOOST_REQUIRE(GetNodeStateStats(dummyNode2.GetId(), stats));
+    BOOST_CHECK_EQUAL(stats.nMisbehavior, 100);
+    BOOST_CHECK(!CNode::IsBanned(addr2));
+
+    // Explicit bans must still work independently.
+    CNode::Ban(addr1, BanReasonManuallyAdded, 3600, false);
+
+    BOOST_CHECK(CNode::IsBanned(addr1));
+    BOOST_CHECK(!CNode::IsBanned(addr2));
+
+    CNode::Ban(addr2, BanReasonManuallyAdded, 3600, false);
+
+    BOOST_CHECK(CNode::IsBanned(addr1));
     BOOST_CHECK(CNode::IsBanned(addr2));
+
+    BOOST_CHECK(CNode::Unban(addr1));
+    BOOST_CHECK(!CNode::IsBanned(addr1));
+    BOOST_CHECK(CNode::IsBanned(addr2));
+
+    CNode::ClearBanned();
+
+    BOOST_CHECK(!CNode::IsBanned(addr2));
 }
 
 BOOST_AUTO_TEST_CASE(DoS_banscore)
 {
     CNode::ClearBanned();
-    mapArgs["-banscore"] = "111"; // because 11 is my favorite number
+
+    const bool hadBanScore = mapArgs.count("-banscore") != 0;
+    const std::string previous = GetArg("-banscore", "100");
+
+    mapArgs["-banscore"] = "111";
+
     CAddress addr1(ip(0xa0b0c001));
     CNode dummyNode1(INVALID_SOCKET, addr1, "", true);
     dummyNode1.nVersion = 1;
-    Misbehaving(dummyNode1.GetId(), 100);
-    SendMessages(&dummyNode1, false);
-    BOOST_CHECK(!CNode::IsBanned(addr1));
-    Misbehaving(dummyNode1.GetId(), 10);
-    SendMessages(&dummyNode1, false);
-    BOOST_CHECK(!CNode::IsBanned(addr1));
-    Misbehaving(dummyNode1.GetId(), 1);
-    SendMessages(&dummyNode1, false);
-    BOOST_CHECK(CNode::IsBanned(addr1));
-    mapArgs.erase("-banscore");
+
+    CNodeStateStats stats;
+
+    const int increments[] = {100, 10, 1};
+    int expected = 0;
+
+    for (unsigned int i = 0; i < 3; ++i) {
+        expected += increments[i];
+
+        Misbehaving(dummyNode1.GetId(), increments[i]);
+        SendMessages(&dummyNode1, false);
+
+        const bool found = GetNodeStateStats(
+            dummyNode1.GetId(), stats);
+        BOOST_CHECK(found);
+        if (found) {
+            BOOST_CHECK_EQUAL(stats.nMisbehavior, expected);
+        }
+
+        BOOST_CHECK(!CNode::IsBanned(addr1));
+    }
+
+    if (hadBanScore)
+        mapArgs["-banscore"] = previous;
+    else
+        mapArgs.erase("-banscore");
+
+    CNode::ClearBanned();
 }
 
 BOOST_AUTO_TEST_CASE(DoS_bantime)
 {
     CNode::ClearBanned();
-    int64_t nStartTime = GetTime();
-    SetMockTime(nStartTime); // Overrides future calls to GetTime()
+
+    const int64_t startTime = GetTime();
+    const int64_t duration = 24 * 60 * 60;
+
+    SetMockTime(startTime);
 
     CAddress addr(ip(0xa0b0c001));
-    CNode dummyNode(INVALID_SOCKET, addr, "", true);
-    dummyNode.nVersion = 1;
 
-    Misbehaving(dummyNode.GetId(), 100);
-    SendMessages(&dummyNode, false);
+    CNode::Ban(
+        addr, BanReasonManuallyAdded, duration, false);
+
     BOOST_CHECK(CNode::IsBanned(addr));
 
-    SetMockTime(nStartTime+60*60);
+    SetMockTime(startTime + 60 * 60);
     BOOST_CHECK(CNode::IsBanned(addr));
 
-    SetMockTime(nStartTime+60*60*24+1);
+    SetMockTime(startTime + duration - 1);
+    BOOST_CHECK(CNode::IsBanned(addr));
+
+    SetMockTime(startTime + duration);
     BOOST_CHECK(!CNode::IsBanned(addr));
+
+    SetMockTime(startTime + duration + 1);
+    BOOST_CHECK(!CNode::IsBanned(addr));
+
+    SetMockTime(0);
+    CNode::ClearBanned();
 }
 
 CTransaction RandomOrphan()
