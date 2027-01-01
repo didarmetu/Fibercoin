@@ -17,14 +17,14 @@
 
 using namespace std;
 
-static const string strSecret1     ("2a6Rd6XtMKvFrjkDi6FcfSrJkpaKc382bCDadKjxPsSAHKXoZok");
-static const string strSecret2     ("2YtPcre7RfCg6TdakgACcAiFBakczN41n1D68nvseWST5eVqqxU");
-static const string strSecret1C    ("7w4wgKRKeiW4aXfm6NBWQh6dNQz57eN21vWXRKibVwc3xfUaExcT");
-static const string strSecret2C    ("7qjpqG6oMqcXZ6YTymqcEDs3bhyXrBvJRdvMfPinYYwL7HbEPDnQ");
-static const CBitcoinAddress addr1 ("GPbEQ1hJxpJkWBDKMpc4y2KkugwuUaRUTY");
-static const CBitcoinAddress addr2 ("GMLyt6XF2uyf5D154j7VW8oYGbcmvREGBm");
-static const CBitcoinAddress addr1C("GRswJtXD3dWyWpz8oXdbxWeTEvYAuXmQUx");
-static const CBitcoinAddress addr2C("GfpzbEUtk8je9RvaSMuCkScEU6fvichQLm");
+static const string strSecret1     ("4DLuGTXT7B4MTwDn8VfaQAEFdQkWTYQw9WgrafSt6ymATjcjVUj");
+static const string strSecret2     ("4C8sGDdgBWLmhf79B5aALt6C4AvoqsLvLKgN68doMcmTG6bTBPN");
+static const string strSecret1C    ("FBUqhE5QEFPoKtKQC5XGRDjVZhq329edza2uqahEZPXvkt8RtaEH");
+static const string strSecret2C    ("F69irAkswNWGJTC75VBNEkVunzpVkhCvQHSk5ehRbzsCuWMMSPU1");
+static const CBitcoinAddress addr1 ("FBaRSgoSqGv83so4HZc7WeWQ2BB5L5k6Kx");
+static const CBitcoinAddress addr2 ("F9LAvmdNuNb2cuaozU7Y3kzBP5qwkkGX7Q");
+static const CBitcoinAddress addr1C("FDs8MZdLv68M4XZsjGdeW8q6MQmLoBQMVd");
+static const CBitcoinAddress addr2C("FTpBdub2cbM1h8WKN6uFJ4nsaau6a2s844");
 
 
 static const string strAddressBad("Xta1praZQjyELweyMByXyiREw1ZRsjXzVP");
