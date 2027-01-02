@@ -4,6 +4,9 @@
 #include <boost/filesystem.hpp>
 #include <cstdio>
 #include <memory>
+#include <thread>
+#include <future>
+#include <mutex>
 #ifndef WIN32
 #include <sys/socket.h>
 #include <unistd.h>
@@ -206,6 +209,85 @@ BOOST_AUTO_TEST_CASE(restricted_queued_financial_publication)
         0);
 }
 #endif
+
+
+extern std::mutex& BlockchainPublicationMutex();
+
+BOOST_AUTO_TEST_CASE(concurrent_restricted_publication)
+{
+    struct RestoreImportState {
+        bool previous;
+        RestoreImportState() : previous(fImporting.load()) {}
+        ~RestoreImportState() { fImporting.store(previous); }
+    } restore;
+
+    BOOST_REQUIRE(!BlockchainFinancialOperationsBlocked());
+
+    CNode node(INVALID_SOCKET, CAddress(),
+               "concurrent-recovery-test", true);
+
+    // Prevent optimistic socket transmission.
+    node.vSendMsg.push_back(CSerializeData(1, 0));
+    node.nSendSize = 1;
+
+    const char* commands[] = {
+        "tx", "ix", "txlvote", "mnb", "mnp",
+        "mnw", "mprop", "mvote", "fbs", "fbvote"
+    };
+
+    for (const char* command : commands) {
+        fImporting.store(false);
+
+        std::promise<void> prepared;
+        std::future<void> ready = prepared.get_future();
+
+        // Hold the publication boundary while the other
+        // thread prepares a financial message.
+        std::unique_lock<std::mutex> transition(
+            BlockchainPublicationMutex());
+
+        std::thread publisher([&]() {
+            node.BeginMessage(command);
+            prepared.set_value();
+            node.EndMessage();
+        });
+
+        ready.wait();
+
+        // Activate restrictions before the publisher
+        // can acquire the publication mutex.
+        fImporting.store(true);
+        transition.unlock();
+
+        publisher.join();
+
+        BOOST_CHECK(BlockchainFinancialOperationsBlocked());
+        BOOST_CHECK_EQUAL(node.vSendMsg.size(), 1U);
+        BOOST_CHECK_EQUAL(node.nSendSize, 1U);
+        BOOST_CHECK_EQUAL(node.nSendOffset, 0U);
+    }
+
+    // Synchronization must remain available.
+    std::vector<CInv> inventory;
+    inventory.push_back(CInv(MSG_BLOCK, uint256()));
+
+    node.PushMessage("inv", inventory);
+
+    BOOST_REQUIRE_EQUAL(node.vSendMsg.size(), 2U);
+
+    // Restore normal financial publication.
+    {
+        std::lock_guard<std::mutex> transition(
+            BlockchainPublicationMutex());
+        fImporting.store(false);
+    }
+
+    BOOST_REQUIRE(!BlockchainFinancialOperationsBlocked());
+
+    node.PushMessage("tx");
+
+    BOOST_CHECK_EQUAL(node.vSendMsg.size(), 3U);
+}
 
 BOOST_AUTO_TEST_CASE(recovery_directory_move_preserves_evidence)
 {
