@@ -546,39 +546,45 @@ class BlockchainRecoveryTests(unittest.TestCase):
 
                 self.assertTrue(self.marker.is_file())
 
-                # Read-only blockchain operations remain available.
-                info = rpc("getblockchaininfo")
-                self.assertIsNone(info["error"], info)
+                # Only explicitly permitted diagnostic RPCs
+                # remain available during persistent recovery.
+                for method in (
+                    "getblockchaininfo",
+                    "getblockcount",
+                    "getbestblockhash",
+                    "getconnectioncount",
+                    "getnetworkinfo",
+                    "getpeerinfo"
+                ):
+                    result = rpc(method)
+                    self.assertIsNone(result["error"], result)
 
-                pool_before = rpc("getrawmempool")
-                self.assertIsNone(pool_before["error"], pool_before)
+                # These operations are deliberately excluded
+                # from the persistent recovery RPC allowlist.
+                restricted = [
+                    ("getrawmempool", []),
+                    ("createrawtransaction", [[], {}]),
+                    ("sendrawtransaction", ["01000000000000000000",
+                                            False, False]),
+                    ("sendrawtransaction", ["01000000000000000000",
+                                            False, True])
+                ]
 
-                raw = rpc("createrawtransaction", [[], {}])
-                self.assertIsNone(raw["error"], raw)
+                for method, params in restricted:
+                    result = rpc(method, params)
 
-                for swift in (False, True):
-                    result = rpc(
-                        "sendrawtransaction",
-                        [raw["result"], False, swift]
-                    )
-
+                    self.assertIsNone(result["result"], result)
                     self.assertIsNotNone(result["error"], result)
 
                     self.assertEqual(
                         result["error"]["code"], -1, result
                     )
 
-                    self.assertIn(
-                        "recovery required",
-                        result["error"]["message"]
+                    self.assertEqual(
+                        result["error"]["message"],
+                        "Blockchain recovery required; RPC restricted",
+                        result
                     )
-
-                pool_after = rpc("getrawmempool")
-                self.assertIsNone(pool_after["error"], pool_after)
-
-                self.assertEqual(
-                    pool_before["result"], pool_after["result"]
-                )
 
                 self.assertTrue(self.marker.is_file())
                 self.assertEqual(
