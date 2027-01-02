@@ -3,6 +3,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include "wallet.h"
+#include "main.h"
 
 #include <set>
 #include <stdint.h>
@@ -61,6 +62,72 @@ static bool equal_sets(CoinSet a, CoinSet b)
 {
     pair<CoinSet::iterator, CoinSet::iterator> ret = mismatch(a.begin(), a.end(), b.begin());
     return ret.first == a.end() && ret.second == b.end();
+}
+
+
+BOOST_AUTO_TEST_CASE(restricted_wallet_operations)
+{
+    struct RestoreImportState {
+        bool previous;
+        RestoreImportState() : previous(fImporting.load()) {}
+        ~RestoreImportState() { fImporting.store(previous); }
+    } restore;
+
+    BOOST_REQUIRE(!BlockchainFinancialOperationsBlocked());
+
+    // Independent, non-file-backed test wallet.
+    CWallet isolatedWallet;
+    CReserveKey reservekey(&isolatedWallet);
+    CWalletTx wtx;
+    CAmount fee = 0;
+    std::string reason;
+
+    std::vector<std::pair<CScript, CAmount> > recipients;
+    recipients.push_back(
+        std::make_pair(CScript() << OP_TRUE, COIN));
+
+    const size_t walletSize = isolatedWallet.mapWallet.size();
+    const size_t requestSize = isolatedWallet.mapRequestCount.size();
+    const size_t lockedSize = isolatedWallet.setLockedCoins.size();
+    const size_t poolSize = mempool.size();
+
+    fImporting.store(true);
+
+    BOOST_REQUIRE(BlockchainFinancialOperationsBlocked());
+
+    BOOST_CHECK(!isolatedWallet.CreateTransaction(
+        recipients, wtx, reservekey, fee, reason));
+
+    BOOST_CHECK(
+        reason.find("Blockchain recovery required") !=
+        std::string::npos);
+
+    BOOST_CHECK(!isolatedWallet.CommitTransaction(
+        wtx, reservekey, "tx"));
+
+    BOOST_CHECK(!isolatedWallet.CommitTransaction(
+        wtx, reservekey, "ix"));
+
+    CMutableTransaction stake;
+    unsigned int stakeTime = 0;
+
+    BOOST_CHECK(!isolatedWallet.CreateCoinStake(
+        isolatedWallet, 0, 0, stake, stakeTime));
+
+    BOOST_CHECK_EQUAL(
+        isolatedWallet.mapWallet.size(), walletSize);
+
+    BOOST_CHECK_EQUAL(
+        isolatedWallet.mapRequestCount.size(), requestSize);
+
+    BOOST_CHECK_EQUAL(
+        isolatedWallet.setLockedCoins.size(), lockedSize);
+
+    BOOST_CHECK_EQUAL(mempool.size(), poolSize);
+
+    fImporting.store(false);
+
+    BOOST_CHECK(!BlockchainFinancialOperationsBlocked());
 }
 
 BOOST_AUTO_TEST_CASE(coin_selection_tests)

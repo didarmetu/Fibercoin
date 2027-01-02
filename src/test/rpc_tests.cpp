@@ -4,6 +4,8 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include "rpcserver.h"
+#include "main.h"
+#include "rpcprotocol.h"
 #include "rpcclient.h"
 
 #include "base58.h"
@@ -60,6 +62,66 @@ static boost::asio::ip::address ParseTestIPAddress(
 }
 
 BOOST_AUTO_TEST_SUITE(rpc_tests)
+
+
+BOOST_AUTO_TEST_CASE(restricted_raw_transaction_submission)
+{
+    struct RestoreImportState {
+        bool previous;
+        RestoreImportState() : previous(fImporting.load()) {}
+        ~RestoreImportState() { fImporting.store(previous); }
+    } restore;
+
+    BOOST_REQUIRE(!BlockchainFinancialOperationsBlocked());
+
+    // Construct a synthetic transaction using the existing RPC.
+    // No production wallet, keys or spendable inputs are involved.
+    const std::string rawtx =
+        CallRPC("createrawtransaction [] {}").get_str();
+
+    BOOST_REQUIRE(!rawtx.empty());
+
+    const size_t poolSize = mempool.size();
+
+    fImporting.store(true);
+
+    BOOST_REQUIRE(BlockchainFinancialOperationsBlocked());
+
+    rpcfn_type submit = tableRPC["sendrawtransaction"]->actor;
+
+    for (int swift = 0; swift < 2; ++swift) {
+        UniValue params(UniValue::VARR);
+        params.push_back(rawtx);
+        params.push_back(false);
+        params.push_back(swift != 0);
+
+        bool rejected = false;
+
+        try {
+            submit(params, false);
+        } catch (const UniValue& error) {
+            rejected = true;
+
+            BOOST_CHECK_EQUAL(
+                find_value(error, "code").get_int(),
+                RPC_MISC_ERROR);
+
+            BOOST_CHECK(
+                find_value(error, "message").get_str().find(
+                    "recovery required") != std::string::npos);
+        }
+
+        BOOST_CHECK_MESSAGE(
+            rejected,
+            "Raw transaction submission was not restricted");
+
+        BOOST_CHECK_EQUAL(mempool.size(), poolSize);
+    }
+
+    fImporting.store(false);
+
+    BOOST_CHECK(!BlockchainFinancialOperationsBlocked());
+}
 
 BOOST_AUTO_TEST_CASE(rpc_rawparams)
 {
