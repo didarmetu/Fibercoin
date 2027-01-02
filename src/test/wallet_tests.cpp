@@ -146,7 +146,7 @@ BOOST_AUTO_TEST_CASE(concurrent_wallet_restriction)
     CReserveKey reservekey(&isolatedWallet);
     CWalletTx wtx;
 
-    const COutPoint collateral(uint256(), 1);
+    COutPoint collateral(uint256(), 1);
 
     isolatedWallet.LockCoin(collateral);
 
