@@ -5,6 +5,7 @@
 
 #include "rpcserver.h"
 #include "main.h"
+#include <future>
 #include "rpcprotocol.h"
 #include "rpcclient.h"
 
@@ -129,6 +130,93 @@ BOOST_AUTO_TEST_CASE(restricted_raw_transaction_submission)
         BOOST_CHECK_MESSAGE(
             rejected,
             "Raw transaction submission was not restricted");
+
+        BOOST_CHECK_EQUAL(mempool.size(), poolSize);
+    }
+
+    fImporting.store(false);
+
+    BOOST_CHECK(!BlockchainFinancialOperationsBlocked());
+}
+
+
+BOOST_AUTO_TEST_CASE(concurrent_raw_rpc_restriction)
+{
+    struct RestoreImportState {
+        bool previous;
+        RestoreImportState() : previous(fImporting.load()) {}
+        ~RestoreImportState() { fImporting.store(previous); }
+    } restore;
+
+    BOOST_REQUIRE(!BlockchainFinancialOperationsBlocked());
+
+    const std::string rawtx =
+        CallRPC("createrawtransaction [] {}").get_str();
+
+    BOOST_REQUIRE(!rawtx.empty());
+
+    const size_t poolSize = mempool.size();
+
+    rpcfn_type submit = tableRPC["sendrawtransaction"]->actor;
+
+    for (int swift = 0; swift < 2; ++swift) {
+        fImporting.store(false);
+
+        UniValue params(UniValue::VARR);
+        params.push_back(UniValue(UniValue::VSTR, rawtx));
+
+        UniValue allowHighFees;
+        UniValue useSwiftTX;
+
+        BOOST_REQUIRE(allowHighFees.read("false"));
+        BOOST_REQUIRE(useSwiftTX.read(
+            swift ? "true" : "false"));
+
+        params.push_back(allowHighFees);
+        params.push_back(useSwiftTX);
+
+        std::promise<void> started;
+        std::future<void> ready = started.get_future();
+        std::future<UniValue> result;
+
+        {
+            LOCK(cs_main);
+
+            result = std::async(std::launch::async, [&]() {
+                started.set_value();
+
+                try {
+                    submit(params, false);
+                } catch (const UniValue& error) {
+                    return error;
+                }
+
+                return UniValue(UniValue::VNULL);
+            });
+
+            ready.wait();
+
+            // Restrict financial operations before the
+            // worker can proceed under the blockchain lock.
+            fImporting.store(true);
+        }
+
+        const UniValue error = result.get();
+
+        BOOST_REQUIRE(error.isObject());
+
+        BOOST_CHECK_EQUAL(
+            find_value(error, "code").get_int(),
+            RPC_MISC_ERROR);
+
+        const std::string message =
+            find_value(error, "message").get_str();
+
+        BOOST_CHECK_MESSAGE(
+            message.find("recovery required") != std::string::npos ||
+            message.find("financial operations restricted") !=
+                std::string::npos,
+            message);
 
         BOOST_CHECK_EQUAL(mempool.size(), poolSize);
     }

@@ -4,6 +4,7 @@
 
 #include "wallet.h"
 #include "main.h"
+#include <future>
 
 #include <set>
 #include <stdint.h>
@@ -124,6 +125,75 @@ BOOST_AUTO_TEST_CASE(restricted_wallet_operations)
         isolatedWallet.setLockedCoins.size(), lockedSize);
 
     BOOST_CHECK_EQUAL(mempool.size(), poolSize);
+
+    fImporting.store(false);
+
+    BOOST_CHECK(!BlockchainFinancialOperationsBlocked());
+}
+
+
+BOOST_AUTO_TEST_CASE(concurrent_wallet_restriction)
+{
+    struct RestoreImportState {
+        bool previous;
+        RestoreImportState() : previous(fImporting.load()) {}
+        ~RestoreImportState() { fImporting.store(previous); }
+    } restore;
+
+    BOOST_REQUIRE(!BlockchainFinancialOperationsBlocked());
+
+    CWallet isolatedWallet;
+    CReserveKey reservekey(&isolatedWallet);
+    CWalletTx wtx;
+
+    const COutPoint collateral(uint256(), 1);
+
+    isolatedWallet.LockCoin(collateral);
+
+    const size_t walletSize = isolatedWallet.mapWallet.size();
+    const size_t requestSize = isolatedWallet.mapRequestCount.size();
+    const size_t poolSize = mempool.size();
+
+    for (int swift = 0; swift < 2; ++swift) {
+        fImporting.store(false);
+
+        std::promise<void> started;
+        std::future<void> ready = started.get_future();
+        std::future<bool> result;
+
+        {
+            LOCK(cs_main);
+
+            result = std::async(std::launch::async, [&]() {
+                started.set_value();
+
+                return isolatedWallet.CommitTransaction(
+                    wtx, reservekey, swift ? "ix" : "tx");
+            });
+
+            ready.wait();
+
+            // Activate restrictions before releasing the
+            // blockchain lock required by CommitTransaction.
+            fImporting.store(true);
+        }
+
+        BOOST_CHECK(!result.get());
+
+        BOOST_CHECK_EQUAL(
+            isolatedWallet.mapWallet.size(), walletSize);
+
+        BOOST_CHECK_EQUAL(
+            isolatedWallet.mapRequestCount.size(), requestSize);
+
+        BOOST_CHECK_EQUAL(
+            isolatedWallet.setLockedCoins.size(), 1U);
+
+        BOOST_CHECK_EQUAL(
+            isolatedWallet.setLockedCoins.count(collateral), 1U);
+
+        BOOST_CHECK_EQUAL(mempool.size(), poolSize);
+    }
 
     fImporting.store(false);
 
