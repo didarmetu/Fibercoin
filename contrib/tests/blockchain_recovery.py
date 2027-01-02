@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 
 import hashlib
+import base64
+import json
+import socket
+import urllib.request
+import urllib.error
 import os
 import subprocess
 import tempfile
@@ -433,6 +438,171 @@ class BlockchainRecoveryTests(unittest.TestCase):
         self.assertTrue(self.marker.is_file())
         self.assertTrue(self.pending.is_file())
         self.assertEqual(self.digest(evidence), before)
+
+
+    def test_persistent_recovery_restricts_financial_rpc(self):
+        self.marker.write_text(
+            "Persistent financial recovery test\n"
+        )
+
+        marker_before = self.digest(self.marker)
+
+        # Select a temporary loopback RPC port.
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+
+        username = "recovery-test"
+        password = os.urandom(24).hex()
+
+        authorization = base64.b64encode(
+            (username + ":" + password).encode()
+        ).decode()
+
+        def rpc(method, params=None):
+            payload = json.dumps({
+                "jsonrpc": "1.0",
+                "id": "recovery-test",
+                "method": method,
+                "params": params or []
+            }).encode()
+
+            request = urllib.request.Request(
+                "http://127.0.0.1:" + str(port),
+                data=payload,
+                headers={
+                    "Authorization": "Basic " + authorization,
+                    "Content-Type": "application/json"
+                }
+            )
+
+            try:
+                with urllib.request.urlopen(
+                    request, timeout=5
+                ) as response:
+                    return json.loads(response.read())
+            except urllib.error.HTTPError as error:
+                return json.loads(error.read())
+
+        with (self.data / "rpc-test-console.log").open("w+") as console:
+            proc = subprocess.Popen(
+                [
+                    str(DAEMON),
+                    "-datadir=" + str(self.data),
+                    "-daemon=0",
+                    "-server=1",
+                    "-rpcuser=" + username,
+                    "-rpcpassword=" + password,
+                    "-rpcport=" + str(port),
+                    "-rpcbind=127.0.0.1",
+                    "-rpcallowip=127.0.0.1",
+                    "-listen=0",
+                    "-connect=0",
+                    "-dnsseed=0",
+                    "-discover=0",
+                    "-upnp=0",
+                    "-listenonion=0",
+                    "-disablewallet",
+                    "-autorecovery=0",
+                    "-printtoconsole"
+                ],
+                stdout=console,
+                stderr=subprocess.STDOUT
+            )
+
+            try:
+                deadline = time.monotonic() + 60
+
+                while time.monotonic() < deadline:
+                    console.seek(0)
+                    output = console.read()
+
+                    if proc.poll() is not None:
+                        self.fail(
+                            "Restricted RPC daemon exited: " + output
+                        )
+
+                    if (
+                        "Restricted blockchain recovery "
+                        "verification started" in output
+                    ):
+                        try:
+                            result = rpc("getblockcount")
+
+                            if result.get("error") is None:
+                                break
+                        except (
+                            OSError,
+                            ValueError,
+                            urllib.error.URLError
+                        ):
+                            pass
+
+                    time.sleep(0.2)
+                else:
+                    self.fail(
+                        "Restricted RPC startup timed out: " + output
+                    )
+
+                self.assertTrue(self.marker.is_file())
+
+                # Read-only blockchain operations remain available.
+                info = rpc("getblockchaininfo")
+                self.assertIsNone(info["error"], info)
+
+                pool_before = rpc("getrawmempool")
+                self.assertIsNone(pool_before["error"], pool_before)
+
+                raw = rpc("createrawtransaction", [[], {}])
+                self.assertIsNone(raw["error"], raw)
+
+                for swift in (False, True):
+                    result = rpc(
+                        "sendrawtransaction",
+                        [raw["result"], False, swift]
+                    )
+
+                    self.assertIsNotNone(result["error"], result)
+
+                    self.assertEqual(
+                        result["error"]["code"], -1, result
+                    )
+
+                    self.assertIn(
+                        "recovery required",
+                        result["error"]["message"]
+                    )
+
+                pool_after = rpc("getrawmempool")
+                self.assertIsNone(pool_after["error"], pool_after)
+
+                self.assertEqual(
+                    pool_before["result"], pool_after["result"]
+                )
+
+                self.assertTrue(self.marker.is_file())
+                self.assertEqual(
+                    self.digest(self.marker), marker_before
+                )
+
+                self.assertFalse(
+                    (self.data / "wallet.dat").exists()
+                )
+
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+
+                    try:
+                        proc.wait(timeout=20)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()
+
+        self.assertTrue(self.marker.is_file())
+        self.assertEqual(
+            self.digest(self.marker), marker_before
+        )
 
     def test_existing_archive_preserved(self):
         self.archive.mkdir()
