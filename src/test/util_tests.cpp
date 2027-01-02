@@ -33,6 +33,8 @@
 
 using namespace std;
 
+extern std::mutex& BlockchainPublicationMutex();
+
 BOOST_AUTO_TEST_SUITE(util_tests)
 
 BOOST_AUTO_TEST_CASE(restricted_publication_and_resume)
@@ -210,8 +212,6 @@ BOOST_AUTO_TEST_CASE(restricted_queued_financial_publication)
 }
 #endif
 
-
-extern std::mutex& BlockchainPublicationMutex();
 
 BOOST_AUTO_TEST_CASE(concurrent_restricted_publication)
 {
