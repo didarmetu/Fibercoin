@@ -18,6 +18,10 @@
 #include "util.h"
 #include "main.h"
 #include "net.h"
+#include "activemasternode.h"
+#include "hostedmasternode.h"
+#include "masternode.h"
+#include "swifttx.h"
 
 #include "clientversion.h"
 #include "primitives/transaction.h"
@@ -287,6 +291,105 @@ BOOST_AUTO_TEST_CASE(concurrent_restricted_publication)
     node.PushMessage("tx");
 
     BOOST_CHECK_EQUAL(node.vSendMsg.size(), 3U);
+}
+
+
+BOOST_AUTO_TEST_CASE(restricted_masternode_operations)
+{
+    struct RestoreImportState {
+        bool previous;
+        RestoreImportState() : previous(fImporting.load()) {}
+        ~RestoreImportState() { fImporting.store(previous); }
+    } restore;
+
+    BOOST_REQUIRE(!BlockchainFinancialOperationsBlocked());
+
+    CActiveMasternode active;
+    CHostedMasternode hosted;
+    CHostedMasternodeManager manager;
+
+    hosted.alias = "recovery-test";
+
+    active.status = ACTIVE_MASTERNODE_STARTED;
+    active.notCapableReason = "original-test-state";
+
+    const int activeStatus = active.status;
+    const std::string activeReason = active.notCapableReason;
+
+    std::string hostedErrorBefore;
+    int64_t hostedPingBefore = 0;
+
+    hosted.GetRuntimeStatus(
+        hostedErrorBefore, hostedPingBefore);
+
+    const size_t managerSize = manager.Size();
+
+    const size_t voteCount = mapTxLockVote.size();
+    const size_t requestCount = mapTxLockReq.size();
+    const size_t lockCount = mapTxLocks.size();
+    const size_t lockedInputCount = mapLockedInputs.size();
+
+    fImporting.store(true);
+
+    BOOST_REQUIRE(BlockchainFinancialOperationsBlocked());
+
+    // Active masternode management must preserve status.
+    active.ManageStatus();
+
+    BOOST_CHECK_EQUAL(active.status, activeStatus);
+    BOOST_CHECK_EQUAL(active.notCapableReason, activeReason);
+
+    // Hosted masternode pings must be rejected before
+    // accessing registration or signing state.
+    std::string error;
+
+    BOOST_CHECK(!hosted.SendPing(error));
+    BOOST_CHECK_EQUAL(error, "Blockchain recovery required");
+
+    std::string hostedErrorAfter;
+    int64_t hostedPingAfter = 0;
+
+    hosted.GetRuntimeStatus(
+        hostedErrorAfter, hostedPingAfter);
+
+    BOOST_CHECK_EQUAL(hostedErrorAfter, hostedErrorBefore);
+    BOOST_CHECK_EQUAL(hostedPingAfter, hostedPingBefore);
+
+    // Hosted manager must not perform its normal cycle.
+    manager.ManageStatus();
+
+    BOOST_CHECK_EQUAL(manager.Size(), managerSize);
+
+    // Broadcast creation must reject before signing.
+    CMasternodeBroadcast broadcast;
+
+    error.clear();
+
+    BOOST_CHECK(!CMasternodeBroadcast::Create(
+        CTxIn(),
+        CService(),
+        CKey(),
+        CPubKey(),
+        CKey(),
+        CPubKey(),
+        error,
+        broadcast));
+
+    BOOST_CHECK_EQUAL(error, "Blockchain recovery required");
+
+    // SwiftTX voting must not modify financial lock state.
+    CTransaction tx;
+
+    DoConsensusVote(tx, 0);
+
+    BOOST_CHECK_EQUAL(mapTxLockVote.size(), voteCount);
+    BOOST_CHECK_EQUAL(mapTxLockReq.size(), requestCount);
+    BOOST_CHECK_EQUAL(mapTxLocks.size(), lockCount);
+    BOOST_CHECK_EQUAL(mapLockedInputs.size(), lockedInputCount);
+
+    fImporting.store(false);
+
+    BOOST_CHECK(!BlockchainFinancialOperationsBlocked());
 }
 
 BOOST_AUTO_TEST_CASE(recovery_directory_move_preserves_evidence)
