@@ -91,9 +91,21 @@ BOOST_AUTO_TEST_CASE(restricted_raw_transaction_submission)
 
     for (int swift = 0; swift < 2; ++swift) {
         UniValue params(UniValue::VARR);
-        params.push_back(rawtx);
-        params.push_back(false);
-        params.push_back(swift != 0);
+        params.push_back(UniValue(UniValue::VSTR, rawtx));
+
+        UniValue allowHighFees;
+        UniValue useSwiftTX;
+
+        BOOST_REQUIRE(allowHighFees.read("false"));
+        BOOST_REQUIRE(useSwiftTX.read(
+            swift != 0 ? "true" : "false"));
+
+        params.push_back(allowHighFees);
+        params.push_back(useSwiftTX);
+
+        BOOST_REQUIRE(params[0].isStr());
+        BOOST_REQUIRE(params[1].isBool());
+        BOOST_REQUIRE(params[2].isBool());
 
         bool rejected = false;
 
@@ -101,6 +113,9 @@ BOOST_AUTO_TEST_CASE(restricted_raw_transaction_submission)
             submit(params, false);
         } catch (const UniValue& error) {
             rejected = true;
+
+            BOOST_TEST_MESSAGE(
+                "Restricted RPC response: " << error.write());
 
             BOOST_CHECK_EQUAL(
                 find_value(error, "code").get_int(),
