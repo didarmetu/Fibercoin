@@ -360,6 +360,21 @@ BOOST_AUTO_TEST_CASE(restricted_masternode_operations)
 
     BOOST_CHECK_EQUAL(manager.Size(), managerSize);
 
+    // Public registration must reject before key processing,
+    // collateral selection or address-manager updates.
+    error.clear();
+
+    BOOST_CHECK(!active.Register(
+        "127.0.0.1:30114",
+        "invalid-test-key",
+        "",
+        "0",
+        error));
+
+    BOOST_CHECK_EQUAL(error, "Blockchain recovery required");
+    BOOST_CHECK_EQUAL(active.status, activeStatus);
+    BOOST_CHECK_EQUAL(active.notCapableReason, activeReason);
+
     // Broadcast creation must reject before signing.
     CMasternodeBroadcast broadcast;
 

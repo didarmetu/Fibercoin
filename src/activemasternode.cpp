@@ -237,6 +237,11 @@ bool CActiveMasternode::SendMasternodePing(std::string& errorMessage)
 
 bool CActiveMasternode::Register(std::string strService, std::string strKeyMasternode, std::string strTxHash, std::string strOutputIndex, std::string& errorMessage)
 {
+    if (BlockchainFinancialOperationsBlocked()) {
+        errorMessage = "Blockchain recovery required";
+        return false;
+    }
+
     CTxIn vin;
     CPubKey pubKeyCollateralAddress;
     CKey keyCollateralAddress;

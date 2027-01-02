@@ -176,6 +176,20 @@ jobs:
             --log_level=test_suite \
             2>&1 | tee diagnostics/integrity-tests.log
 
+      - name: Run dedicated wallet and RPC restriction tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          for TEST in \
+            wallet_tests/restricted_wallet_operations \
+            wallet_tests/concurrent_wallet_restriction \
+            rpc_tests/restricted_raw_transaction_submission \
+            rpc_tests/concurrent_raw_rpc_restriction
+          do
+            echo "========== $TEST =========="
+            src/test/test_fibercoin --run_test="$TEST" --log_level=test_suite
+          done
+
       - name: Run automated regression tests
         id: regression_tests
         if: ${{ !cancelled() && steps.compilation.outcome == 'success' }}
