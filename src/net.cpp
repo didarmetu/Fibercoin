@@ -765,8 +765,61 @@ extern bool BlockchainIntegrityFailed();
 extern bool ShutdownRequested();
 extern std::mutex& BlockchainPublicationMutex();
 
+
+extern bool BlockchainFinancialOperationsBlocked();
+static bool IsRestrictedInventory(const CInv& inv);
+
+// Inspect the complete serialized message, including messages
+// that have already been partially transmitted.
+static bool IsRestrictedQueuedMessage(const CSerializeData& data)
+{
+    if (data.size() < CMessageHeader::HEADER_SIZE)
+        return true;
+
+    try {
+        CDataStream message(
+            data.begin(),
+            data.begin() + CMessageHeader::HEADER_SIZE,
+            SER_NETWORK, PROTOCOL_VERSION);
+
+        CMessageHeader header;
+        message >> header;
+
+        const std::string command = header.GetCommand();
+
+        if (command == "tx" || command == "ix" ||
+            command == "txlvote" || command == "mnb" ||
+            command == "mnp" || command == "mnw" ||
+            command == "mprop" || command == "mvote" ||
+            command == "fbs" || command == "fbvote")
+            return true;
+
+        if (command == "inv") {
+            CDataStream payload(
+                data.begin() + CMessageHeader::HEADER_SIZE,
+                data.end(), SER_NETWORK, PROTOCOL_VERSION);
+
+            std::vector<CInv> inventory;
+            payload >> inventory;
+
+            for (const CInv& inv : inventory) {
+                if (IsRestrictedInventory(inv))
+                    return true;
+            }
+        }
+
+        return false;
+    } catch (const std::exception&) {
+        // Do not transmit an unclassifiable message during recovery.
+        return true;
+    }
+}
+
 void SocketSendData(CNode* pnode)
 {
+    if (pnode->fDisconnect)
+        return;
+
     std::deque<CSerializeData>::iterator it = pnode->vSendMsg.begin();
 
     while (it != pnode->vSendMsg.end()) {
@@ -781,6 +834,23 @@ void SocketSendData(CNode* pnode)
             if (BlockchainIntegrityFailed() ||
                 ShutdownRequested())
                 break;
+
+            if (BlockchainFinancialOperationsBlocked() &&
+                IsRestrictedQueuedMessage(data)) {
+                // A partially transmitted message cannot be removed
+                // without breaking the peer's message framing.
+                if (pnode->nSendOffset != 0) {
+                    pnode->fDisconnect = true;
+                    break;
+                }
+
+                // Discard an unsent restricted message while preserving
+                // the accounting and order of remaining messages.
+                pnode->nSendSize -= data.size();
+                ++it;
+                continue;
+            }
+
             nBytes = send(pnode->hSocket, &data[pnode->nSendOffset],
                           data.size() - pnode->nSendOffset,
                           MSG_NOSIGNAL | MSG_DONTWAIT);

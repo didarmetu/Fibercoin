@@ -132,6 +132,78 @@ BOOST_AUTO_TEST_CASE(restricted_queued_financial_publication)
     BOOST_CHECK_MESSAGE(
         received <= 0,
         "Queued financial message transmitted during restrictions");
+
+    BOOST_REQUIRE(node.vSendMsg.empty());
+    BOOST_CHECK_EQUAL(node.nSendSize, 0U);
+    BOOST_CHECK_EQUAL(node.nSendOffset, 0U);
+    BOOST_REQUIRE(!node.fDisconnect);
+
+    // Blockchain synchronization must remain available.
+    std::vector<CInv> inventory;
+    inventory.push_back(CInv(MSG_BLOCK, uint256()));
+
+    node.PushMessage("inv", inventory);
+
+    BOOST_CHECK_GT(
+        recv(sockets[1], buffer, sizeof(buffer), MSG_DONTWAIT),
+        0);
+
+    BOOST_REQUIRE(node.vSendMsg.empty());
+    BOOST_CHECK_EQUAL(node.nSendSize, 0U);
+
+    // Normal financial publication must resume.
+    fImporting.store(false);
+
+    BOOST_REQUIRE(!BlockchainFinancialOperationsBlocked());
+
+    node.PushMessage("tx");
+
+    BOOST_CHECK_GT(
+        recv(sockets[1], buffer, sizeof(buffer), MSG_DONTWAIT),
+        0);
+
+    BOOST_REQUIRE(node.vSendMsg.empty());
+    BOOST_CHECK_EQUAL(node.nSendSize, 0U);
+
+    // Simulate a restricted message whose first byte was sent
+    // before restrictions became active.
+    node.vSendMsg.push_back(CSerializeData(1, 0));
+    node.nSendSize = 1;
+
+    node.PushMessage("tx");
+
+    BOOST_REQUIRE_EQUAL(node.vSendMsg.size(), 2U);
+
+    node.vSendMsg.pop_front();
+    node.nSendSize -= 1;
+    node.nSendOffset = 1;
+
+    fImporting.store(true);
+
+    {
+        LOCK(node.cs_vSend);
+        SocketSendData(&node);
+    }
+
+    BOOST_CHECK(node.fDisconnect);
+    BOOST_CHECK_EQUAL(node.nSendOffset, 1U);
+
+    BOOST_CHECK_LE(
+        recv(sockets[1], buffer, sizeof(buffer), MSG_DONTWAIT),
+        0);
+
+    // Releasing restrictions must not revive a peer that
+    // has already been marked for disconnection.
+    fImporting.store(false);
+
+    {
+        LOCK(node.cs_vSend);
+        SocketSendData(&node);
+    }
+
+    BOOST_CHECK_LE(
+        recv(sockets[1], buffer, sizeof(buffer), MSG_DONTWAIT),
+        0);
 }
 #endif
 
