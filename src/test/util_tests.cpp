@@ -4,6 +4,10 @@
 #include <boost/filesystem.hpp>
 #include <cstdio>
 #include <memory>
+#ifndef WIN32
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 // Copyright (c) 2011-2014 The Bitcoin Core developers
 // Distributed under the MIT/X11 software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
@@ -70,6 +74,66 @@ BOOST_AUTO_TEST_CASE(restricted_publication_and_resume)
 }
 
 
+
+
+#ifndef WIN32
+BOOST_AUTO_TEST_CASE(restricted_queued_financial_publication)
+{
+    struct RestoreImportState {
+        bool previous;
+        RestoreImportState() : previous(fImporting.load()) {}
+        ~RestoreImportState() { fImporting.store(previous); }
+    } restore;
+
+    BOOST_REQUIRE(!BlockchainFinancialOperationsBlocked());
+
+    int sockets[2];
+
+    BOOST_REQUIRE_EQUAL(
+        socketpair(AF_UNIX, SOCK_STREAM, 0, sockets), 0);
+
+    struct PeerCleanup {
+        int socket;
+        ~PeerCleanup() { close(socket); }
+    } peer = {sockets[1]};
+
+    CNode node(sockets[0], CAddress(),
+               "queued-recovery-test", true);
+
+    // Prevent optimistic transmission while preparing the queue.
+    node.vSendMsg.push_back(CSerializeData(1, 0));
+    node.nSendSize = 1;
+
+    node.PushMessage("tx");
+
+    BOOST_REQUIRE_EQUAL(node.vSendMsg.size(), 2U);
+
+    // Remove the artificial sentinel.
+    node.vSendMsg.pop_front();
+    node.nSendSize -= 1;
+
+    BOOST_REQUIRE_EQUAL(node.vSendMsg.size(), 1U);
+
+    // Activate restrictions after the message was queued.
+    fImporting.store(true);
+
+    BOOST_REQUIRE(BlockchainFinancialOperationsBlocked());
+
+    {
+        LOCK(node.cs_vSend);
+        SocketSendData(&node);
+    }
+
+    char buffer[4096];
+
+    const ssize_t received =
+        recv(sockets[1], buffer, sizeof(buffer), MSG_DONTWAIT);
+
+    BOOST_CHECK_MESSAGE(
+        received <= 0,
+        "Queued financial message transmitted during restrictions");
+}
+#endif
 
 BOOST_AUTO_TEST_CASE(recovery_directory_move_preserves_evidence)
 {
